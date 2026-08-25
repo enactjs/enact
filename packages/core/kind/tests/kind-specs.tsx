@@ -3,11 +3,22 @@ import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PropTypes from 'prop-types';
 import {createContext, useState} from 'react';
+import type {ComponentType, ReactElement} from 'react';
 
 import kind from '../kind';
+import type {StylesBlock} from '../types';
+import type {CallbackObject} from '../../types';
+
+// `kind()` is typed as a union that can't be used directly in JSX and declares `inline` as
+// optional with required arguments, neither of which reflects how components are used here.
+type TestKind = ComponentType<CallbackObject> & {
+	inline: (props?: CallbackObject, context?: unknown) => ReactElement<CallbackObject>;
+};
+
+type TestContextValue = {value: string};
 
 describe('kind', () => {
-	const TestContext = createContext({
+	const TestContext = createContext<TestContextValue>({
 		value: 'initial'
 	});
 	const Kind = kind({
@@ -22,15 +33,15 @@ describe('kind', () => {
 		contextType: TestContext,
 		styles: {
 			className: 'kind'
-		},
+		} as StylesBlock,
 		handlers: {
 			onClick: (ev, props, context) => {
-				props.onClick(context.value);
+				props.onClick((context as TestContextValue).value);
 			}
 		},
 		computed: {
-			value: ({prop}) => prop + 1,
-			contextValue: (props, context) => {
+			value: ({prop}: {prop: number}) => prop + 1,
+			contextValue: (props: CallbackObject, context?: TestContextValue) => {
 				return context ? `context${context.value}` : 'unknown';
 			}
 		},
@@ -42,7 +53,7 @@ describe('kind', () => {
 				</div>
 			);
 		}
-	});
+	}) as TestKind;
 	const FunctionalKind = kind({
 		name: 'Kind',
 		functional: true,
@@ -56,15 +67,15 @@ describe('kind', () => {
 		contextType: TestContext,
 		styles: {
 			className: 'kind'
-		},
+		} as StylesBlock,
 		handlers: {
 			onClick: (ev, props, context) => {
-				props.onClick(context.value);
+				props.onClick((context as TestContextValue).value);
 			}
 		},
 		computed: {
-			value: ({prop}) => prop + 1,
-			contextValue: (props, context) => {
+			value: ({prop}: {prop: number}) => prop + 1,
+			contextValue: (props: CallbackObject, context?: TestContextValue) => {
 				return context ? `context${context.value}` : 'unknown';
 			}
 		},
@@ -76,7 +87,7 @@ describe('kind', () => {
 				</div>
 			);
 		}
-	});
+	}) as TestKind;
 
 	test('should assign name to displayName', () => {
 		const expected = 'Kind';
@@ -89,7 +100,7 @@ describe('kind', () => {
 		const Minimal = kind({
 			name: 'Minimal',
 			render: () => <div data-testid="minimal" />
-		});
+		}) as TestKind;
 
 		render(<Minimal />);
 
@@ -105,7 +116,7 @@ describe('kind', () => {
 				value: PropTypes.number
 			},
 			render: (props) => <div data-testid="minimal" {...props} />
-		});
+		}) as TestKind;
 
 		const {rerender} = render(<Minimal value={0} />);
 
@@ -126,7 +137,7 @@ describe('kind', () => {
 		render(<Kind prop={1} data-testid="unlabeled" />);
 
 		const expected = 'Label';
-		const actual = screen.queryByTestId('unlabeled').getAttribute('title');
+		const actual = screen.queryByTestId('unlabeled')!.getAttribute('title');
 
 		expect(actual).toBe(expected);
 	});
@@ -135,7 +146,7 @@ describe('kind', () => {
 		render(<FunctionalKind prop={1} data-testid="unlabeled" />);
 
 		const expected = 'Label';
-		const actual = screen.queryByTestId('unlabeled').getAttribute('title');
+		const actual = screen.queryByTestId('unlabeled')!.getAttribute('title');
 
 		expect(actual).toBe(expected);
 	});
@@ -146,7 +157,7 @@ describe('kind', () => {
 		render(<Kind label={undefined} data-testid="unlabeled" prop={1} />);
 
 		const expected = 'Label';
-		const actual = screen.queryByTestId('unlabeled').getAttribute('title');
+		const actual = screen.queryByTestId('unlabeled')!.getAttribute('title');
 
 		expect(actual).toBe(expected);
 	});
@@ -203,7 +214,7 @@ describe('kind', () => {
 
 				return <button data-testid="button" onClick={() => setState(state + 1)}>{state}</button>;
 			}
-		});
+		}) as TestKind;
 
 		render(<Comp />);
 
@@ -220,7 +231,7 @@ describe('kind', () => {
 			const Minimal = kind({
 				name: 'Minimal',
 				render: () => <div />
-			});
+			}) as TestKind;
 
 			const component = Minimal.inline();
 

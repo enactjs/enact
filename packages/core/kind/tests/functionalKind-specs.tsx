@@ -5,11 +5,22 @@ import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PropTypes from 'prop-types';
 import {createContext, useState} from 'react';
+import type {ComponentType, ReactElement} from 'react';
 
 import functionalKind from '../functionalKind';
+import type {FunctionalKindConfig, StylesBlock} from '../types';
+import type {CallbackObject} from '../../types';
+
+// `inline` requires both arguments and may render `null`, neither of which reflects how the
+// components are used here.
+type TestKind = ComponentType<CallbackObject> & {
+	inline: (props?: CallbackObject, context?: unknown) => ReactElement<CallbackObject>;
+};
+
+type TestContextValue = {value: string};
 
 describe('functionalKind', () => {
-	const TestContext = createContext({
+	const TestContext = createContext<TestContextValue>({
 		value: 'initial'
 	});
 	const FunctionalKind = functionalKind({
@@ -24,15 +35,15 @@ describe('functionalKind', () => {
 		contextType: TestContext,
 		styles: {
 			className: 'kind'
-		},
+		} as StylesBlock,
 		handlers: {
 			onClick: (ev, props, context) => {
-				props.onClick(context.value);
+				props.onClick((context as TestContextValue).value);
 			}
 		},
 		computed: {
-			value: ({prop}) => prop + 1,
-			contextValue: (props, context) => {
+			value: ({prop}: {prop: number}) => prop + 1,
+			contextValue: (props: CallbackObject, context?: TestContextValue) => {
 				return context ? `context${context.value}` : 'unknown';
 			}
 		},
@@ -44,7 +55,7 @@ describe('functionalKind', () => {
 				</div>
 			);
 		}
-	});
+	}) as TestKind;
 
 	test('should assign name to displayName', () => {
 		const expected = 'Kind';
@@ -94,7 +105,7 @@ describe('functionalKind', () => {
 		render(<FunctionalKind prop={1} data-testid="unlabeled" />);
 
 		const expected = 'Label';
-		const actual = screen.queryByTestId('unlabeled').getAttribute('title');
+		const actual = screen.queryByTestId('unlabeled')!.getAttribute('title');
 
 		expect(actual).toBe(expected);
 	});
@@ -105,7 +116,7 @@ describe('functionalKind', () => {
 		render(<FunctionalKind label={undefined} data-testid="unlabeled" prop={1} />);
 
 		const expected = 'Label';
-		const actual = screen.queryByTestId('unlabeled').getAttribute('title');
+		const actual = screen.queryByTestId('unlabeled')!.getAttribute('title');
 
 		expect(actual).toBe(expected);
 	});
@@ -161,7 +172,7 @@ describe('functionalKind', () => {
 
 				return <button data-testid="button" onClick={() => setState(state + 1)}>{state}</button>;
 			}
-		});
+		} as FunctionalKindConfig);
 
 		render(<Comp />);
 
@@ -178,7 +189,7 @@ describe('functionalKind', () => {
 			const Minimal = functionalKind({
 				name: 'Minimal',
 				useRender: () => <div />
-			});
+			}) as TestKind;
 
 			const component = Minimal.inline();
 

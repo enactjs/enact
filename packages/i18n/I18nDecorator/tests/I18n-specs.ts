@@ -1,12 +1,13 @@
 import ilib from 'ilib';
 
 import {updateLocale} from '../../locale';
+import type {ResourceFn} from '../../types/Resource';
 import {I18n} from '../I18n';
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe('I18n', () => {
-	let i18n;
+	let i18n: any;
 
 	beforeEach(() => {
 		updateLocale('en-US');
@@ -146,7 +147,7 @@ describe('I18n', () => {
 
 		test('should omit entries whose resource is not a function', () => {
 			const validResource = jest.fn();
-			i18n = new I18n({resources: [{resource: 'not-a-function'}, validResource]});
+			i18n = new I18n({resources: [{resource: 'not-a-function' as unknown as ResourceFn}, validResource]});
 
 			expect(i18n.resources).toHaveLength(1);
 			expect(i18n.resources[0].resource).toBe(validResource);
