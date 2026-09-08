@@ -156,7 +156,7 @@ const kind = (config: KindConfig) => {
 		return render(props, context);
 	};
 
-	const prepareKindProps = (props: CallbackObject, context: Context<any>) => {
+	const prepareKindProps = (props: CallbackObject, context: Context<any>): CallbackObject => {
 		if (renderStyles && typeof renderStyles === 'function') props = renderStyles(props, context);
 		if (renderComputed && typeof renderComputed === 'function') props = renderComputed(props, context);
 		return props;
