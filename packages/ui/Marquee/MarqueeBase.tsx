@@ -1,14 +1,34 @@
-import EnactPropTypes from '@enact/core/internal/prop-types';
+import EnactPropTypes, {EnactPropTypeShapes} from '@enact/core/internal/prop-types';
 import {forProp, forwardCustom, handle, stop} from '@enact/core/handle';
 import kind from '@enact/core/kind';
+import {Callback} from '@enact/core/types';
 import classNames from 'classnames';
 import PropTypes from 'prop-types';
-import {Children, Fragment} from 'react';
+import {Children, Fragment, ReactNode} from 'react';
 
 import componentCss from './Marquee.module.less';
-import type {TypedKindComponent} from '../internal/kindComponent.type';
 
 const isEventSource = (ev: any) => ev.target === ev.currentTarget;
+
+export interface MarqueeBaseProps {
+	alignment?: 'left' | 'right' | 'center';
+	animating?: boolean;
+	children?: ReactNode;
+	clientRef?: EnactPropTypeShapes.ref;
+	clipHeight?: number;
+	css?: Record<string, string>;
+	distance?: number;
+	duplicateRef?: EnactPropTypeShapes.ref;
+	maxLines?: number;
+	measurerRef?: EnactPropTypeShapes.ref;
+	onMarqueeComplete?: Callback;
+	orientation?: 'horizontal' | 'vertical';
+	overflow?: 'clip' | 'ellipsis';
+	rtl?: boolean;
+	spacing?: number;
+	speed?: number;
+	willAnimate?: boolean;
+}
 
 /**
  * Marquees the children of the component.
@@ -22,6 +42,8 @@ const isEventSource = (ev: any) => ev.target === ev.currentTarget;
  */
 const MarqueeBase = kind({
 	name: 'ui:Marquee',
+
+	_propTypes: {} as MarqueeBaseProps,
 
 	propTypes: /** @lends ui/Marquee.MarqueeBase.prototype */ {
 
@@ -312,23 +334,20 @@ const MarqueeBase = kind({
 		}
 	},
 
-	render: ({applyOffset, children, clientClassName, clientRef, clientStyle, css, duplicate, duplicateRef, measurerRef, onMarqueeComplete, orientation, rootStyle, rtl, ...rest}) => {
+	render: ({applyOffset, children, clientClassName, clientRef, clientStyle, css, duplicate, duplicateRef, measurerRef, onMarqueeComplete, orientation, rootStyle, rtl, spacing, willAnimate, ...rest}) => {
 		delete rest.alignment;
 		delete rest.animating;
 		delete rest.clipHeight;
 		delete rest.distance;
 		delete rest.maxLines;
-		delete rest.onMarqueeComplete;
 		delete rest.overflow;
-		delete rest.spacing;
 		delete rest.speed;
-		delete rest.willAnimate;
 
 		if (orientation === 'vertical') {
 			return (
 				<div
 					{...rest}
-					className={classNames(rest.className, css.vertical)}
+					className={classNames(rest.className, css?.vertical)}
 					data-vertical-marquee
 					style={rootStyle}
 				>
@@ -338,15 +357,15 @@ const MarqueeBase = kind({
 						onTransitionEnd={onMarqueeComplete}
 						style={clientStyle}
 					>
-						<div className={css.content} data-vertical-marquee-content ref={clientRef}>
+						<div className={css?.content} data-vertical-marquee-content ref={clientRef}>
 							{children}
 						</div>
 						{duplicate ? (
 							<Fragment>
-								<div className={css.spacing} />
+								<div className={css?.spacing} />
 								<div
 									aria-hidden
-									className={css.content}
+									className={css?.content}
 									data-vertical-marquee-content
 									inert
 									ref={duplicateRef}
@@ -356,7 +375,7 @@ const MarqueeBase = kind({
 					</div>
 					<div
 						aria-hidden
-						className={css.measurer}
+						className={css?.measurer}
 						data-vertical-marquee-measurer
 						inert
 						ref={measurerRef}
@@ -376,7 +395,7 @@ const MarqueeBase = kind({
 					{children}
 					{duplicate ? (
 						<Fragment>
-							<div className={css.spacing} ref={applyOffset} />
+							<div className={css?.spacing} ref={applyOffset} />
 							<span dir={rtl ? "rtl" : "ltr"}>
 								{children}
 							</span>
@@ -386,7 +405,7 @@ const MarqueeBase = kind({
 			</div>
 		);
 	}
-}) as TypedKindComponent<Record<string, any>>;
+});
 
 export default MarqueeBase;
 export {

@@ -16,7 +16,7 @@
     "clean": "npm run clean --workspaces --if-present",
     "link-all": "npm link --workspaces",
     "unlink-all": "npm uninstall --global @enact/core @enact/i18n @enact/spotlight @enact/ui @enact/webos enact-sampler",
-    "validate-docs": "validate-docs --strict --standalone --path packages"
+    "validate-docs": "validate-docs --strict --standalone --path packages --pattern \"*.ts*\""
   },
   "license": "Apache-2.0",
   "overrides": {
@@ -30,6 +30,6 @@
     "webpack-dev-middleware": "^7.4.5"
   },
   "devDependencies": {
-    "@enact/docs-utils": "^0.5.0"
+    "@enact/docs-utils": "enactjs/docs-utils#feature/typescript"
   }
 }
