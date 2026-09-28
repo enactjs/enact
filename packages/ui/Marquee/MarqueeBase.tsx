@@ -1,7 +1,7 @@
 import EnactPropTypes, {EnactPropTypeShapes} from '@enact/core/internal/prop-types';
 import {forProp, forwardCustom, handle, stop} from '@enact/core/handle';
 import kind from '@enact/core/kind';
-import {Callback} from '@enact/core/types';
+import {Callback, CallbackObject} from '@enact/core/types';
 import classNames from 'classnames';
 import PropTypes from 'prop-types';
 import {Children, Fragment, ReactNode} from 'react';
@@ -11,6 +11,7 @@ import componentCss from './Marquee.module.less';
 const isEventSource = (ev: any) => ev.target === ev.currentTarget;
 
 export interface MarqueeBaseProps {
+	'aria-label'?: string;
 	alignment?: 'left' | 'right' | 'center';
 	animating?: boolean;
 	children?: ReactNode;
@@ -94,7 +95,7 @@ const MarqueeBase = kind({
 		 * @type {Object|Function}
 		 * @public
 		 */
-		clientRef: EnactPropTypes.ref,
+		clientRef: EnactPropTypes.ref as PropTypes.Validator<EnactPropTypeShapes.ref>,
 
 		/**
 		 * Visible height, in pixels, when `orientation` is `'vertical'`.
@@ -121,7 +122,7 @@ const MarqueeBase = kind({
 		 * @type {Object}
 		 * @public
 		 */
-		css: PropTypes.object,
+		css: PropTypes.object as PropTypes.Validator<CallbackObject<string>>,
 
 		/**
 		 * Distance to animate the marquee
@@ -139,7 +140,7 @@ const MarqueeBase = kind({
 		 * @type {Object|Function}
 		 * @private
 		 */
-		duplicateRef: EnactPropTypes.ref,
+		duplicateRef: EnactPropTypes.ref as PropTypes.Validator<EnactPropTypeShapes.ref>,
 
 		/**
 		 * Number of text lines that stay visible when `orientation` is `'vertical'`.
@@ -156,7 +157,7 @@ const MarqueeBase = kind({
 		 * @type {Object|Function}
 		 * @private
 		 */
-		measurerRef: EnactPropTypes.ref,
+		measurerRef: EnactPropTypes.ref as PropTypes.Validator<EnactPropTypeShapes.ref>,
 
 		/**
 		 * Called when the marquee completes its animation

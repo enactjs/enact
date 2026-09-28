@@ -1,19 +1,23 @@
 import '@testing-library/jest-dom';
+import {Callback, CallbackObject} from '@enact/core/types';
 import {act, fireEvent, render, screen} from '@testing-library/react';
+import {ReactNode} from 'react';
 
-import VirtualList from '../VirtualList';
+import {ImageItem as UiImageItem} from '../../ImageItem';
+import {svgGenerator} from '../../internal/svg';
+import {ScrollToProps, VirtualGridList} from '../VirtualList';
 
-const activate = (list) => fireEvent.keyUp(list, {keyCode: 13});
-const keyDown = (keyCode) => (list) => fireEvent.keyDown(list, {keyCode});
+const activate = (list: Element) => fireEvent.keyUp(list, {keyCode: 13});
+const keyDown = (keyCode: number) => (list: Element) => fireEvent.keyDown(list, {keyCode});
 
 const downKeyDown = keyDown(40);
 
-const getElementClientCenter = (element) => {
+const getElementClientCenter = (element: Element) => {
 	const {left, top, width, height} = element.getBoundingClientRect();
 	return {x: left + width / 2, y: top + height / 2};
 };
 
-const drag = async (element, {delta, steps = 1}) => {
+const drag = async (element: Element, {delta, steps = 1}: {delta: CallbackObject, steps?: number}) => {
 	const from = getElementClientCenter(element);
 	const to = {x: from.x + delta.x, y: from.y + delta.y};
 	const step = {x: (to.x - from.x) / steps, y: (to.y - from.y) / steps};
@@ -32,36 +36,39 @@ const drag = async (element, {delta, steps = 1}) => {
 	fireEvent.mouseUp(element, current);
 };
 
-describe('VirtualList', () => {
+describe('VirtualGridList', () => {
+	type ScrollToFn = (opts: ScrollToProps) => void;
+	type ScrollEvent = {scrollTop: number};
+
 	let
-		clientSize,
-		dataSize,
-		getScrollTo,
-		handlerOnScroll,
-		handlerOnScrollStart,
-		handlerOnScrollStop,
-		items,
-		itemSize,
-		myScrollTo,
-		onScrollCount,
-		onScrollStartCount,
-		onScrollStopCount,
-		renderItem,
-		resultScrollTop,
-		startScrollTop;
+		clientSize: {clientWidth: number, clientHeight: number},
+		dataSize: number,
+		getScrollTo: (scrollTo: ScrollToFn) => void,
+		handlerOnScroll: () => void,
+		handlerOnScrollStart: (e: ScrollEvent) => void,
+		handlerOnScrollStop: (done: () => void, testCase: () => void) => (e: ScrollEvent) => void,
+		items: {text: string, source: string}[],
+		itemSize: {minWidth: number, minHeight: number},
+		myScrollTo: ScrollToFn,
+		onScrollCount: number,
+		onScrollStartCount: number,
+		onScrollStopCount: number,
+		renderItem: (props: {index: number, [key: string]: any}) => ReactNode,
+		resultScrollTop: number,
+		startScrollTop: number;
 
 	beforeEach(() => {
 		clientSize = {clientWidth: 1280, clientHeight: 720};
 		dataSize = 100;
 		items = [];
-		itemSize = 30;
+		itemSize = {minWidth: 180, minHeight: 270};
 		onScrollCount = 0;
 		onScrollStartCount = 0;
 		onScrollStopCount = 0;
 		resultScrollTop = 0;
 		startScrollTop = 0;
 
-		getScrollTo = (scrollTo) => {
+		getScrollTo = (scrollTo: ScrollToFn) => {
 			myScrollTo = scrollTo;
 		};
 		handlerOnScroll = () => {
@@ -71,47 +78,46 @@ describe('VirtualList', () => {
 			startScrollTop = e.scrollTop;
 			onScrollStartCount++;
 		};
-		handlerOnScrollStop = (done, testCase) => (e) => {
+		handlerOnScrollStop = (done: Callback, testCase: Callback) => (e: ScrollEvent) => {
 			onScrollStopCount++;
 			resultScrollTop = e.scrollTop;
 
 			testCase();
 			done();
 		};
-		renderItem = ({index, ...rest}) => {	// eslint-disable-line enact/display-name
+
+		renderItem = ({index, ...rest}: {index: number}) => {	// eslint-disable-line enact/display-name
+			const {text, source} = items[index];
 			return (
-				<div {...rest} data-index={index} id={'item' + index}>
-					{items[index].name}
-				</div>
+				<UiImageItem
+					{...rest}
+					src={source}
+					style={{width: '100%'}}
+				>
+					{text}
+				</UiImageItem>
 			);
 		};
 
-		for (let i = 0; i < dataSize; i++) {
-			items.push({name: 'Account ' + i});
-		}
-	});
+		const itemNumberDigits = dataSize > 0 ? (dataSize - 1 + '').length : 0;
+		const headingZeros = Array(itemNumberDigits).join('0');
 
-	afterEach(() => {
-		clientSize = null;
-		dataSize = null;
-		getScrollTo = null;
-		handlerOnScroll = null;
-		handlerOnScrollStart = null;
-		handlerOnScrollStop = null;
-		items = null;
-		itemSize = null;
-		myScrollTo = null;
-		onScrollCount = null;
-		onScrollStartCount = null;
-		onScrollStopCount = null;
-		renderItem = null;
-		resultScrollTop = null;
-		startScrollTop = null;
+		for (let i = 0; i < dataSize; i++) {
+			const
+				count = (headingZeros + i).slice(-itemNumberDigits),
+				text = `Item ${count}`,
+				color = Math.floor(Math.random() * (0x1000000 - 0x101010) + 0x101010).toString(16),
+				source = svgGenerator(300, 300, color, 'ffffff', `Image ${i}`);
+
+			items.push({text, source});
+		}
+
+		return dataSize;
 	});
 
 	test('should render a list of \'items\'', () => {
 		render(
-			<VirtualList
+			<VirtualGridList
 				clientSize={clientSize}
 				dataSize={dataSize}
 				itemRenderer={renderItem}
@@ -119,47 +125,15 @@ describe('VirtualList', () => {
 			/>
 		);
 
-		const expected = 'Account 0';
-		const actual = screen.getByRole('list').children.item(0).textContent;
-
-		expect(actual).toBe(expected);
-	});
-
-	test('should render a list of \'items\' with horizontal direction', () => {
-		render(
-			<VirtualList
-				clientSize={clientSize}
-				dataSize={dataSize}
-				direction="horizontal"
-				itemRenderer={renderItem}
-				itemSize={itemSize}
-			/>
-		);
-
-		const expected = 'Account 0';
-		const actual = screen.getByRole('list').children.item(0).textContent;
-
-		expect(actual).toBe(expected);
-	});
-
-	test('should render overhang items when clientSize is not given', () => {
-		render(
-			<VirtualList
-				dataSize={dataSize}
-				itemRenderer={renderItem}
-				itemSize={itemSize}
-			/>
-		);
-
-		const expected = 3;
-		const actual = screen.getByRole('list').children.length;
+		const expected = 'Item 00';
+		const actual = screen.getByRole('list').children.item(0)?.textContent;
 
 		expect(actual).toBe(expected);
 	});
 
 	test('should render (clientHeight / itemHeight + overhang) items', () => {
 		render(
-			<VirtualList
+			<VirtualGridList
 				clientSize={clientSize}
 				dataSize={dataSize}
 				itemRenderer={renderItem}
@@ -167,7 +141,7 @@ describe('VirtualList', () => {
 			/>
 		);
 
-		const expected = 27; // 720 / 30 + 3
+		const expected = 42; // (7 * 3) + (7 * 3)
 		const actual = screen.getByRole('list').children.length;
 
 		expect(actual).toBe(expected);
@@ -175,7 +149,7 @@ describe('VirtualList', () => {
 
 	test('should re-render clientHeight / itemHeight + overhang) items after changing client size', () => {
 		const {rerender} = render(
-			<VirtualList
+			<VirtualGridList
 				clientSize={clientSize}
 				dataSize={dataSize}
 				itemRenderer={renderItem}
@@ -186,7 +160,7 @@ describe('VirtualList', () => {
 		const newClientSize = {clientWidth: 1280, clientHeight: 360};
 
 		rerender(
-			<VirtualList
+			<VirtualGridList
 				clientSize={newClientSize}
 				dataSize={dataSize}
 				itemRenderer={renderItem}
@@ -194,7 +168,7 @@ describe('VirtualList', () => {
 			/>
 		);
 
-		const expected = 15; // 360 / 30 + 3
+		const expected = 35; // (7 * 2) + (7 * 3)
 		const actual = screen.getByRole('list').children.length;
 
 		expect(actual).toBe(expected);
@@ -203,7 +177,7 @@ describe('VirtualList', () => {
 	describe('ScrollTo', () => {
 		test('should scroll to the specific item of a given index with scrollTo', (done) => {
 			const onScrollStop = handlerOnScrollStop(done, () => {
-				const expected = 300;
+				const expected = 273; // 270 + 3
 				const actual = resultScrollTop;
 
 				expect(actual).toBe(expected);
@@ -211,7 +185,7 @@ describe('VirtualList', () => {
 			});
 
 			render(
-				<VirtualList
+				<VirtualGridList
 					cbScrollTo={getScrollTo}
 					clientSize={clientSize}
 					dataSize={dataSize}
@@ -221,76 +195,7 @@ describe('VirtualList', () => {
 				/>
 			);
 
-			act(() => myScrollTo({index: 10, animate: false}));
-		});
-
-		test('should scroll to make the specific item of a given index stick to \'start\' position with scrollTo', (done) => {
-			const onScrollStop = handlerOnScrollStop(done, () => {
-				const expected = 900;
-				const actual = resultScrollTop;
-
-				expect(actual).toBe(expected);
-
-			});
-
-			render(
-				<VirtualList
-					cbScrollTo={getScrollTo}
-					clientSize={clientSize}
-					dataSize={dataSize}
-					itemRenderer={renderItem}
-					itemSize={itemSize}
-					onScrollStop={onScrollStop}
-				/>
-			);
-
-			act(() => myScrollTo({index: 30, animate: false, stickTo: 'start'}));
-		});
-
-		test('should scroll to make the specific item of a given index stick to \'center\' position with scrollTo', (done) => {
-			const onScrollStop = handlerOnScrollStop(done, () => {
-				const expected = 555;
-				const actual = resultScrollTop;
-
-				expect(actual).toBe(expected);
-
-			});
-
-			render(
-				<VirtualList
-					cbScrollTo={getScrollTo}
-					clientSize={clientSize}
-					dataSize={dataSize}
-					itemRenderer={renderItem}
-					itemSize={itemSize}
-					onScrollStop={onScrollStop}
-				/>
-			);
-
-			act(() => myScrollTo({index: 30, animate: false, stickTo: 'center'}));
-		});
-
-		test('should scroll to make the specific item of a given index stick to \'end\' position with scrollTo', (done) => {
-			const onScrollStop = handlerOnScrollStop(done, () => {
-				const expected = 210;
-				const actual = resultScrollTop;
-
-				expect(actual).toBe(expected);
-
-			});
-
-			render(
-				<VirtualList
-					cbScrollTo={getScrollTo}
-					clientSize={clientSize}
-					dataSize={dataSize}
-					itemRenderer={renderItem}
-					itemSize={itemSize}
-					onScrollStop={onScrollStop}
-				/>
-			);
-
-			act(() => myScrollTo({index: 30, animate: false, stickTo: 'end'}));
+			act(() => myScrollTo({index: 8, animate: false}));
 		});
 
 		test('should scroll to the given \'x\' position with scrollTo', (done) => {
@@ -302,7 +207,7 @@ describe('VirtualList', () => {
 			});
 
 			render(
-				<VirtualList
+				<VirtualGridList
 					cbScrollTo={getScrollTo}
 					clientSize={clientSize}
 					dataSize={dataSize}
@@ -325,7 +230,7 @@ describe('VirtualList', () => {
 			});
 
 			render(
-				<VirtualList
+				<VirtualGridList
 					cbScrollTo={getScrollTo}
 					clientSize={clientSize}
 					dataSize={dataSize}
@@ -340,14 +245,14 @@ describe('VirtualList', () => {
 
 		test('should scroll to the given align with scrollTo', (done) => {
 			const onScrollStop = handlerOnScrollStop(done, () => {
-				const expected = dataSize * itemSize - clientSize.clientHeight;
+				const expected = Math.ceil(dataSize / 7) * (itemSize.minHeight + 3) - clientSize.clientHeight; // 1280/180 = 7
 				const actual = resultScrollTop;
 
 				expect(actual).toBe(expected);
 			});
 
 			render(
-				<VirtualList
+				<VirtualGridList
 					cbScrollTo={getScrollTo}
 					clientSize={clientSize}
 					dataSize={dataSize}
@@ -362,16 +267,15 @@ describe('VirtualList', () => {
 
 		test('should scroll to the given align with scrollTo after changing dataSize', (done) => {
 			const newDataSize = 50;
-
 			const onScrollStop = handlerOnScrollStop(done, () => {
-				const expected = newDataSize * itemSize - clientSize.clientHeight;
+				const expected = Math.ceil(newDataSize / 7) * (itemSize.minHeight + 3) - clientSize.clientHeight;
 				const actual = resultScrollTop;
 
 				expect(actual).toBe(expected);
 			});
 
 			const {rerender} = render(
-				<VirtualList
+				<VirtualGridList
 					cbScrollTo={getScrollTo}
 					clientSize={clientSize}
 					dataSize={dataSize}
@@ -382,7 +286,7 @@ describe('VirtualList', () => {
 			);
 
 			rerender(
-				<VirtualList
+				<VirtualGridList
 					cbScrollTo={getScrollTo}
 					clientSize={clientSize}
 					dataSize={newDataSize}
@@ -396,17 +300,16 @@ describe('VirtualList', () => {
 		});
 
 		test('should scroll to the given align with scrollTo after changing itemSize', (done) => {
-			const newItemSize = 50;
-
+			const newItemSize = {minWidth: 180, minHeight: 300};
 			const onScrollStop = handlerOnScrollStop(done, () => {
-				const expected = dataSize * newItemSize - clientSize.clientHeight;
+				const expected = Math.ceil(dataSize / 7) * (newItemSize.minHeight + 3) - clientSize.clientHeight;
 				const actual = resultScrollTop;
 
 				expect(actual).toBe(expected);
 			});
 
 			const {rerender} = render(
-				<VirtualList
+				<VirtualGridList
 					cbScrollTo={getScrollTo}
 					clientSize={clientSize}
 					dataSize={dataSize}
@@ -417,7 +320,7 @@ describe('VirtualList', () => {
 			);
 
 			rerender(
-				<VirtualList
+				<VirtualGridList
 					cbScrollTo={getScrollTo}
 					clientSize={clientSize}
 					dataSize={dataSize}
@@ -431,17 +334,16 @@ describe('VirtualList', () => {
 		});
 
 		test('should scroll to the given align with scrollTo after changing spacing', (done) => {
-			const newSpacing = 30;
-
+			const newSpacing = 1;
 			const onScrollStop = handlerOnScrollStop(done, () => {
-				const expected = dataSize * (itemSize + newSpacing) - clientSize.clientHeight - newSpacing;
+				const expected = Math.ceil(dataSize / 7) * (itemSize.minHeight + newSpacing + 3) - clientSize.clientHeight - newSpacing;
 				const actual = resultScrollTop;
 
 				expect(actual).toBe(expected);
 			});
 
 			const {rerender} = render(
-				<VirtualList
+				<VirtualGridList
 					cbScrollTo={getScrollTo}
 					clientSize={clientSize}
 					dataSize={dataSize}
@@ -452,7 +354,7 @@ describe('VirtualList', () => {
 			);
 
 			rerender(
-				<VirtualList
+				<VirtualGridList
 					cbScrollTo={getScrollTo}
 					clientSize={clientSize}
 					dataSize={dataSize}
@@ -465,48 +367,12 @@ describe('VirtualList', () => {
 
 			act(() => myScrollTo({align: 'bottom', animate: false}));
 		});
-
-		test('should scroll to the given align with scrollTo when itemSizes is given', (done) => {
-			const itemSizes = [100, 200, 300, 400, 100, 200, 300, 400, 100, 200];
-			const itemSizeSum = 2300;
-			const onScrollStop = handlerOnScrollStop(done, () => {
-				const expected = itemSizeSum - clientSize.clientHeight;
-				const actual = resultScrollTop;
-
-				expect(actual).toBe(expected);
-			});
-
-			const {rerender} = render(
-				<VirtualList
-					cbScrollTo={getScrollTo}
-					clientSize={clientSize}
-					dataSize={10}
-					itemRenderer={renderItem}
-					itemSize={itemSize}
-					onScrollStop={onScrollStop}
-				/>
-			);
-
-			rerender(
-				<VirtualList
-					cbScrollTo={getScrollTo}
-					clientSize={clientSize}
-					dataSize={dataSize}
-					itemRenderer={renderItem}
-					itemSize={itemSize}
-					itemSizes={itemSizes}
-					onScrollStop={onScrollStop}
-				/>
-			);
-
-			act(() => myScrollTo({align: 'bottom', animate: false}));
-		});
 	});
 
 	describe('scroll events', () => {
 		test('should call onScrollStart once', () => {
 			render(
-				<VirtualList
+				<VirtualGridList
 					cbScrollTo={getScrollTo}
 					clientSize={clientSize}
 					dataSize={dataSize}
@@ -526,7 +392,7 @@ describe('VirtualList', () => {
 
 		test('should call onScroll once', () => {
 			render(
-				<VirtualList
+				<VirtualGridList
 					cbScrollTo={getScrollTo}
 					clientSize={clientSize}
 					dataSize={dataSize}
@@ -553,7 +419,7 @@ describe('VirtualList', () => {
 			});
 
 			render(
-				<VirtualList
+				<VirtualGridList
 					cbScrollTo={getScrollTo}
 					clientSize={clientSize}
 					dataSize={dataSize}
@@ -587,7 +453,7 @@ describe('VirtualList', () => {
 			});
 
 			render(
-				<VirtualList
+				<VirtualGridList
 					clientSize={clientSize}
 					dataSize={dataSize}
 					itemRenderer={renderItem}
@@ -609,7 +475,7 @@ describe('VirtualList', () => {
 			const fn = jest.fn();
 
 			render(
-				<VirtualList
+				<VirtualGridList
 					clientSize={clientSize}
 					dataSize={dataSize}
 					itemRenderer={renderItem}
@@ -633,7 +499,7 @@ describe('VirtualList', () => {
 		test('should scroll by drag', async () => {
 			const fn = jest.fn();
 
-			const onScrollStop = (e) => {
+			const onScrollStop = (e: ScrollEvent) => {
 				fn();
 				expect(startScrollTop).toBe(0);
 				expect(onScrollStartCount).toBe(1);
@@ -643,7 +509,7 @@ describe('VirtualList', () => {
 			};
 
 			render(
-				<VirtualList
+				<VirtualGridList
 					clientSize={clientSize}
 					dataSize={dataSize}
 					itemRenderer={renderItem}
@@ -667,7 +533,7 @@ describe('VirtualList', () => {
 			const fn = jest.fn();
 
 			render(
-				<VirtualList
+				<VirtualGridList
 					clientSize={clientSize}
 					dataSize={dataSize}
 					itemRenderer={renderItem}
@@ -696,7 +562,7 @@ describe('VirtualList', () => {
 	describe('Adding an item', () => {
 		test('should render an added item named \'Password 0\' as the first item', (done) => {
 			const itemArray = [{name: 'A'}, {name: 'B'}, {name: 'C'}];
-			const renderItemArray = ({index, ...rest}) => {
+			const renderItemArray = ({index, ...rest}: {index: number}) => {
 				return (
 					<div {...rest} id={'item' + index}>
 						{itemArray[index].name}
@@ -705,7 +571,7 @@ describe('VirtualList', () => {
 			};
 
 			const {rerender} = render(
-				<VirtualList
+				<VirtualGridList
 					clientSize={clientSize}
 					dataSize={itemArray.length}
 					itemRenderer={renderItemArray}
@@ -715,7 +581,7 @@ describe('VirtualList', () => {
 
 			itemArray.unshift({name: 'Password 0'});
 			rerender(
-				<VirtualList
+				<VirtualGridList
 					clientSize={clientSize}
 					dataSize={itemArray.length}
 					itemRenderer={renderItemArray}
@@ -727,7 +593,7 @@ describe('VirtualList', () => {
 
 			act(() => jest.advanceTimersByTime(0));
 			const expected = itemArray[0].name;
-			const actual = screen.getByRole('list').children.item(0).textContent;
+			const actual = screen.getByRole('list').children.item(0)?.textContent;
 
 			expect(actual).toBe(expected);
 			done();

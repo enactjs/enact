@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import {act, render, screen} from '@testing-library/react';
+import {ReactNode} from 'react';
 
 import {ImageItem as UiImageItem} from '../../ImageItem';
 import {svgGenerator} from '../../internal/svg';
@@ -7,11 +8,11 @@ import {VirtualGridList} from '../VirtualList';
 
 describe('VirtualGridList with native scrollMode', () => {
 	let
-		clientSize,
-		dataSize,
-		items,
-		itemSize,
-		renderItem;
+		clientSize: {clientHeight: number, clientWidth: number},
+		dataSize: number,
+		items: {text: string, source: string}[],
+		itemSize: {minWidth: number, minHeight: number},
+		renderItem: (props: {index: number}) => ReactNode;
 
 	beforeEach(() => {
 		clientSize = {clientWidth: 1280, clientHeight: 720};
@@ -48,14 +49,6 @@ describe('VirtualGridList with native scrollMode', () => {
 		return dataSize;
 	});
 
-	afterEach(() => {
-		clientSize = null;
-		dataSize = null;
-		items = null;
-		itemSize = null;
-		renderItem = null;
-	});
-
 	test('should render a list of \'items\'', () => {
 		render(
 			<VirtualGridList
@@ -68,7 +61,7 @@ describe('VirtualGridList with native scrollMode', () => {
 		);
 
 		const expected = 'Item 00';
-		const actual = screen.getByRole('list').children.item(0).textContent;
+		const actual = screen.getByRole('list').children.item(0)?.textContent;
 
 		expect(actual).toBe(expected);
 	});
@@ -122,7 +115,7 @@ describe('VirtualGridList with native scrollMode', () => {
 	describe('Adding an item', () => {
 		test('should render an added item named \'Password 0\' as the first item', (done) => {
 			const itemArray = [{name: 'A'}, {name: 'B'}, {name: 'C'}];
-			const renderItemArray = ({index, ...rest}) => {
+			const renderItemArray = ({index, ...rest}: {index: number}) => {
 				return (
 					<div {...rest} id={'item' + index}>
 						{itemArray[index].name}
@@ -155,7 +148,7 @@ describe('VirtualGridList with native scrollMode', () => {
 
 			act(() => jest.advanceTimersByTime(0));
 			const expected = itemArray[0].name;
-			const actual = screen.getByRole('list').children.item(0).textContent;
+			const actual = screen.getByRole('list').children.item(0)?.textContent;
 
 			expect(actual).toBe(expected);
 			done();
