@@ -110,15 +110,12 @@ const Linkable = hoc({navigate: 'onClick'}, (config, Wrapped) => {
 		)
 	};
 
-	return function LinkableAdapter ({ref, ...rest}) {
+	return function LinkableAdapter (props) {
 		const link = useLink();
-		const handlers = useHandlers(navHandlers, rest, link);
-		const linkableRef = useRef({});
-
-		useImperativeHandle(ref, () => linkableRef.current, []);
+		const handlers = useHandlers(navHandlers, props, link);
 
 		return (
-			<Wrapped {...rest} {...handlers} />
+			<Wrapped {...props} {...handlers} />
 		);
 	};
 });
