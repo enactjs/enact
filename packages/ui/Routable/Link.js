@@ -109,7 +109,8 @@ const Linkable = hoc({navigate: 'onClick'}, (config, Wrapped) => {
 		)
 	};
 
-	return function LinkableAdapter (props) {
+	// eslint-disable-next-line no-shadow
+	return function Linkable (props) {
 		const link = useLink();
 		const handlers = useHandlers(navHandlers, props, link);
 
