@@ -86,7 +86,7 @@ const createScrollerBasicHandle = (initialProps) => {
 			}
 		},
 
-		/**
+		/*
 		 * Programmatically animates the native scroll position of `node` toward the target `left`/`top`
 		 * offsets using `requestAnimationFrame`. It computes the scroll direction on each axis, then repeatedly
 		 * calls `scrollBy` with a dynamic step (10% of remaining distance, minimum 8px) until the target is reached
