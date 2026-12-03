@@ -82,12 +82,9 @@ describe('Icon', () => {
 		render(<IconBase data-testid="icon" style={{color: 'green'}}>{src}</IconBase>);
 		const icon = screen.getByTestId('icon');
 
-		const expected = {
-			color: 'green',
-			backgroundImage: `url(${src})`
-		};
-
-		expect(icon).toHaveStyle(expected);
+		// CSS color values may be normalized to rgb format
+		expect(icon).toHaveStyle({color: 'rgb(0, 128, 0)'});
+		expect(icon).toHaveStyle({backgroundImage: `url(${src})`});
 	});
 
 	test('should return a DOM node reference for `componentRef`', () => {
