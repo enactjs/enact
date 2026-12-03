@@ -195,7 +195,7 @@ describe('Job', () => {
 
 		// Note: In Jest 30+, we cannot mock the global 'window' property in jsdom environment.
 		// This test would only pass in a true Node.js environment where window is not defined.
-		test.skip('should start job immediately when window is not defined', done => {
+		test.skip('should start job immediately when window is not defined', () => {
 			// This test requires a non-browser environment
 		});
 	});
