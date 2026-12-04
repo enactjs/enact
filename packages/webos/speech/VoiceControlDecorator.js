@@ -1,7 +1,7 @@
 import hoc from '@enact/core/hoc';
 import {WithRef} from '@enact/core/internal/WithRef';
 import {checkPropTypes} from '@enact/core/util';
-import {Component, createRef} from 'react';
+import {useLayoutEffect, useRef} from 'react';
 import PropTypes from 'prop-types';
 
 /**
@@ -58,53 +58,43 @@ import PropTypes from 'prop-types';
 const VoiceControlDecorator = hoc((config, Wrapped) => {
 	const WithRefComponent = WithRef(Wrapped);
 
-	return class extends Component {
-		static displayName = 'VoiceControlDecorator';
+	// eslint-disable-next-line no-shadow
+	const VoiceControlDecorator = (props) => {
+		checkPropTypes(VoiceControlDecorator, props);
 
-		static propTypes = /** @lends webos/speech.VoiceControlDecorator.prototype */ {
-			/**
-			 * Callback to be executed when a wrapped element's `data-webos-voice-intent` is activated.
-			 *
-			 * @type {Function}
-			 * @required
-			 * @public
-			 */
-			onVoice: PropTypes.func.isRequired
-		};
+		const {onVoice, ...rest} = props;
+		const nodeRef = useRef(null);
 
-		constructor (props) {
-			super(props);
-			checkPropTypes(this, props);
-
-			this.node = null;
-			this.nodeRef = createRef();
-		}
-
-		componentDidMount () {
-			this.node = this.nodeRef.current;
-			if (this.node && !(this.node.hasAttribute('data-webos-voice-event-target') || this.node.hasAttribute('data-webos-voice-intent'))) {
-				this.node = this.node.querySelector('[data-webos-voice-event-target]') || this.node.querySelector('[data-webos-voice-intent]');
+		useLayoutEffect(() => {
+			let node = nodeRef.current;
+			if (node && !(node.hasAttribute('data-webos-voice-event-target') || node.hasAttribute('data-webos-voice-intent'))) {
+				node = node.querySelector('[data-webos-voice-event-target]') || node.querySelector('[data-webos-voice-intent]');
 			}
-			if (this.node) this.node.addEventListener('webOSVoice', this.props.onVoice);
-		}
+			if (node) node.addEventListener('webOSVoice', onVoice);
 
-		componentDidUpdate (prevProps) {
-			checkPropTypes(this, this.props, prevProps);
-		}
+			return () => {
+				if (node) node.removeEventListener('webOSVoice', onVoice);
+			};
+		}, [onVoice]);
 
-		componentWillUnmount () {
-			if (this.node) this.node.removeEventListener('webOSVoice', this.props.onVoice);
-		}
-
-		render () {
-			const props = {...this.props};
-			delete props.onVoice;
-
-			return (
-				<WithRefComponent {...props} outermostRef={this.nodeRef} referrerName="VoiceControlDecorator" />
-			);
-		}
+		return (
+			<WithRefComponent {...rest} outermostRef={nodeRef} referrerName="VoiceControlDecorator" />
+		);
 	};
+
+	VoiceControlDecorator.displayName = 'VoiceControlDecorator';
+	VoiceControlDecorator.propTypes = /** @lends webos/speech.VoiceControlDecorator.prototype */ {
+		/**
+		 * Callback to be executed when a wrapped element's `data-webos-voice-intent` is activated.
+		 *
+		 * @type {Function}
+		 * @required
+		 * @public
+		 */
+		onVoice: PropTypes.func.isRequired
+	};
+
+	return VoiceControlDecorator;
 });
 
 export default VoiceControlDecorator;
