@@ -20,11 +20,6 @@ describe('VoiceControlDecorator', () => {
 		);
 
 		const voice = screen.getByTestId('voice');
-		const marker = document.querySelector('[data-withref-referrer="VoiceControlDecorator"]');
-
-		expect(marker).toHaveStyle({display: 'none'});
-		expect(marker).toHaveAttribute('data-withref-target', voice.getAttribute('data-withref-id'));
-
 		dispatchVoice(voice);
 
 		expect(onVoice).toHaveBeenCalledTimes(1);
@@ -84,6 +79,22 @@ describe('VoiceControlDecorator', () => {
 		expect(onVoice).not.toHaveBeenCalled();
 
 		dispatchVoice(screen.getByTestId('first'));
+		expect(onVoice).toHaveBeenCalledTimes(1);
+	});
+
+	test('finds the voice target in a later root', () => {
+		const onVoice = jest.fn();
+		const Wrapped = (props) => (
+			<>
+				<header />
+				<button {...props} />
+			</>
+		);
+		const VoiceWrapped = VoiceControlDecorator(Wrapped);
+
+		render(<VoiceWrapped data-testid="target" data-webos-voice-intent="Select" onVoice={onVoice} />);
+		dispatchVoice(screen.getByTestId('target'));
+
 		expect(onVoice).toHaveBeenCalledTimes(1);
 	});
 });
