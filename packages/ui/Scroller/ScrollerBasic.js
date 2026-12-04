@@ -7,8 +7,8 @@ import {useImperativeHandle, useLayoutEffect, useReducer, useRef} from 'react';
 
 import css from './Scroller.module.less';
 
-const createScrollerBasicHandle = (initialProps) => {
-	let currentProps = initialProps;
+const createScrollerBasicHandle = () => {
+	let currentProps = {};
 	const setProps = (nextProps) => {
 		currentProps = nextProps;
 	};
@@ -208,7 +208,6 @@ const ScrollerBasic = (componentProps) => {
 		className,
 		direction,
 		isVerticalScrollbarVisible,
-		rtl,
 		scrollContentRef,
 		style,
 		...rest
@@ -216,7 +215,7 @@ const ScrollerBasic = (componentProps) => {
 	const apiRef = useRef(null);
 
 	if (apiRef.current == null) {
-		apiRef.current = createScrollerBasicHandle({direction, isVerticalScrollbarVisible, rtl});
+		apiRef.current = createScrollerBasicHandle();
 	}
 
 	const prevVerticalScrollbarVisibleRef = useRef(isVerticalScrollbarVisible);
@@ -242,8 +241,11 @@ const ScrollerBasic = (componentProps) => {
 		overflowY: direction !== 'horizontal' ? 'auto' : 'hidden'
 	});
 
+	// Props used here are destructured above; the rest of the non-DOM props are only read through the handle
+	// (`handle.props`) or by `useScroll`, so they are removed before spreading onto the DOM node.
 	delete rest.cbScrollTo;
 	delete rest.isHorizontalScrollbarVisible;
+	delete rest.rtl;
 	delete rest.scrollContainerContainsDangerously;
 	delete rest.scrollMode;
 	delete rest.setThemeScrollContentHandle;

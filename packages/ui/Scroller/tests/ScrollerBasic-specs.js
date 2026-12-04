@@ -242,7 +242,7 @@ describe('ScrollBasic', () => {
 			expect(instance.syncClientSize()).toBe(false);
 		});
 
-		test('should update again when the vertical scrollbar becomes visible', () => {
+		test('should measure again after an extra update only when the vertical scrollbar becomes visible', () => {
 			scrollContentRef = {current: null};
 			const ref = createRef();
 			const props = {ref, direction: 'both', scrollContentRef};
@@ -251,6 +251,7 @@ describe('ScrollBasic', () => {
 					content
 				</ScrollerBasic>
 			);
+			const calculateMetrics = jest.spyOn(ref.current, 'calculateMetrics');
 
 			rerender(
 				<ScrollerBasic {...props} isVerticalScrollbarVisible>
@@ -258,7 +259,18 @@ describe('ScrollBasic', () => {
 				</ScrollerBasic>
 			);
 
-			expect(ref.current.getScrollBounds()).toBe(ref.current.scrollBounds);
+			// Once for the prop change and once more for the forced update
+			expect(calculateMetrics).toHaveBeenCalledTimes(2);
+
+			calculateMetrics.mockClear();
+			rerender(
+				<ScrollerBasic {...props} isVerticalScrollbarVisible>
+					content
+				</ScrollerBasic>
+			);
+
+			// Still visible: no forced update
+			expect(calculateMetrics).toHaveBeenCalledTimes(1);
 		});
 	});
 
