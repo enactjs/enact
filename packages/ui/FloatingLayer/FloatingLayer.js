@@ -84,11 +84,10 @@ function FloatingLayerBase ({
 
 	// The floating layer node reported by `FloatingLayerDecorator`
 	const floatingLayerRef = useRef(null);
-	// The node the layer is rendered into. It is set the first time the layer is ready to render,
-	// which is the functional equivalent of the class's `readyToRender` state.
+	// The node the layer is portaled into. Set once the layer is first ready to render.
 	const [renderTarget, setRenderTarget] = useState(null);
 	const readyToRender = renderTarget !== null;
-	// `open` and `readyToRender` of the previous commit, used to emulate `componentDidUpdate`
+	// `open` and `readyToRender` from the previous commit, to detect transitions
 	const prevRef = useRef({open, readyToRender});
 
 	const prepareToRender = () => {
@@ -110,6 +109,9 @@ function FloatingLayerBase ({
 		// we need to render the layer.
 		if (isNewLayer && open && !readyToRender) {
 			prepareToRender();
+		} else if (readyToRender && floatingLayer && floatingLayer !== renderTarget) {
+			// once rendered, follow the container if it reports a different node
+			setRenderTarget(floatingLayer);
 		}
 	};
 
@@ -151,8 +153,8 @@ function FloatingLayerBase ({
 		return () => off('click', handlers.handleClick);
 	}, [handlers, open, scrimType]);
 
-	// Runs after every commit, like `componentDidUpdate`. On the first commit the previous values
-	// equal the current ones, so nothing is forwarded.
+	// Runs after every commit to detect open/ready transitions and forward `onOpen`/`onClose`.
+	// On the first commit the previous values equal the current ones, so nothing is forwarded.
 	useLayoutEffect(() => {
 		const {open: prevOpen, readyToRender: prevReadyToRender} = prevRef.current;
 		prevRef.current = {open, readyToRender};
