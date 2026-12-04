@@ -43,6 +43,18 @@ describe('ViewManager', () => {
 		expect(actual).toBe(expected);
 	});
 
+	test('should render without looping when `index` is `NaN`', () => {
+		const renderView = () => render(
+			<ViewManager data-testid="viewManager" index={NaN}>
+				<span />
+				<span />
+			</ViewManager>
+		);
+
+		expect(renderView).not.toThrow();
+		expect(screen.getByTestId('viewManager')).toBeInTheDocument();
+	});
+
 	test('should resolve each view from the component host without a marker node', () => {
 		const seen = {enter: [], stay: [], leave: []};
 		const animation = () => ({

@@ -115,7 +115,7 @@ const ViewManagerBase = (componentProps) => {
 				reverseTransition: props.reverseTransition
 			});
 		}
-	} else if (props.index !== state.index) {
+	} else if (!Object.is(props.index, state.index)) {
 		dispatch({
 			type: 'UPDATE',
 			index: props.index
