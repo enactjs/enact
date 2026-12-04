@@ -102,4 +102,31 @@ describe('VoiceControlDecorator', () => {
 
 		expect(onVoice).toHaveBeenCalledTimes(1);
 	});
+
+	test('uses the updated callback and removes it on unmount', () => {
+		const first = jest.fn();
+		const second = jest.fn();
+		const VoiceDiv = VoiceControlDecorator('div');
+		const {rerender, unmount} = render(
+			<VoiceDiv data-testid="target" data-webos-voice-intent="Select" onVoice={first} />
+		);
+		const target = screen.getByTestId('target');
+
+		rerender(<VoiceDiv data-testid="target" data-webos-voice-intent="Select" onVoice={second} />);
+		dispatchVoice(target);
+		expect(first).not.toHaveBeenCalled();
+		expect(second).toHaveBeenCalledTimes(1);
+
+		unmount();
+		dispatchVoice(target);
+		expect(second).toHaveBeenCalledTimes(1);
+	});
+
+	test.each([null, 'text only'])('unmounts safely with output %s', (output) => {
+		const Wrapped = () => output;
+		const VoiceWrapped = VoiceControlDecorator(Wrapped);
+		const {unmount} = render(<VoiceWrapped onVoice={jest.fn()} />);
+
+		expect(() => unmount()).not.toThrow();
+	});
 });
