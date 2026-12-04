@@ -3,9 +3,194 @@ import {platform} from '@enact/core/platform';
 import {checkPropTypes} from '@enact/core/util';
 import classNames from 'classnames';
 import PropTypes from 'prop-types';
-import {Component} from 'react';
+import {useImperativeHandle, useLayoutEffect, useReducer, useRef} from 'react';
 
 import css from './Scroller.module.less';
+
+const createScrollerBasicHandle = () => {
+	let currentProps = {};
+	const setProps = (nextProps) => {
+		currentProps = nextProps;
+	};
+
+	const scrollBounds = {
+		clientWidth: 0,
+		clientHeight: 0,
+		scrollWidth: 0,
+		scrollHeight: 0,
+		maxLeft: 0,
+		maxTop: 0
+	};
+
+	const scrollPos = {
+		top: 0,
+		left: 0
+	};
+
+	let scrollAnimationId = null;
+
+	const handle = {
+		get props () {
+			return currentProps;
+		},
+
+		scrollBounds,
+		scrollPos,
+
+		get scrollAnimationId () {
+			return scrollAnimationId;
+		},
+
+		set scrollAnimationId (id) {
+			scrollAnimationId = id;
+		},
+
+		getScrollBounds () {
+			return this.scrollBounds;
+		},
+
+		getRtlPositionX (x) {
+			if (this.props.rtl) {
+				return (platform.chrome < 85) ? this.scrollBounds.maxLeft - x : -x; // Chrome lower than 85 has a bug with RTL scrollLeft
+			}
+			return x;
+		},
+
+		// scrollMode 'translate'
+		setScrollPosition (x, y) {
+			const node = this.props.scrollContentRef.current;
+
+			if (this.isVertical()) {
+				node.scrollTop = y;
+				this.scrollPos.top = y;
+			}
+			if (this.isHorizontal()) {
+				node.scrollLeft = this.getRtlPositionX(x);
+				this.scrollPos.left = x;
+			}
+		},
+
+		// scrollMode 'native'
+		scrollToPosition (left, top, behavior, repeat) {
+			const node = this.props.scrollContentRef.current;
+			const smoothBehavior = behavior === 'smooth';
+
+			if (platform.chrome && smoothBehavior && repeat) {
+				this.animateScroll(this.getRtlPositionX(left), top, node);
+			} else {
+				if (this.scrollAnimationId) {
+					window.cancelAnimationFrame(this.scrollAnimationId);
+					this.scrollAnimationId = null;
+				}
+				node.scrollTo({left: this.getRtlPositionX(left), top, behavior});
+			}
+		},
+
+		/*
+		 * Programmatically animates the native scroll position of `node` toward the target `left`/`top`
+		 * offsets using `requestAnimationFrame`. It computes the scroll direction on each axis, then repeatedly
+		 * calls `scrollBy` with a dynamic step (10% of remaining distance, minimum 8px) until the target is reached
+		 * or 1s has elapsed. Used as a Chrome fallback when repeating a smooth scroll.
+		 */
+		animateScroll (left, top, node) {
+			const directionX = Math.sign(left - node.scrollLeft);
+			const directionY = Math.sign(top - node.scrollTop);
+			const startTime = performance.now();
+
+			const animateScroll = (currentTime) => {
+				const elapsed = (currentTime - startTime) / 1000;
+				const scrollLeft = directionX > 0 ? node.scrollLeft < left : node.scrollLeft > left;
+				const scrollTop = directionY > 0 ? node.scrollTop < top : node.scrollTop > top;
+
+				// Stop animating if the target is reached or 1s has elapsed since animation started
+				if ((!scrollTop && !scrollLeft) || elapsed > 1) {
+					// Fallback: if timed out before reaching target, jump there with smooth scroll
+					if (elapsed > 1 && (node.scrollLeft !== left || node.scrollTop !== top)) {
+						node.scrollTo({top, left, behavior: 'smooth'});
+					}
+					return;
+				}
+
+				// Clamp the step to the remaining distance so the final frame lands exactly on the target
+				// instead of overshooting by up to the minimum step (8px), which would push a focused item
+				// anchored to the start edge (e.g. `stickTo="start"`) past that edge and clip it.
+				const remainingX = Math.abs(left - node.scrollLeft);
+				const remainingY = Math.abs(top - node.scrollTop);
+				const horizontalScrollFactor = Math.min(Math.max(remainingX * 0.1, 8), remainingX);
+				const verticalScrollFactor = Math.min(Math.max(remainingY * 0.1, 8), remainingY);
+
+				node.scrollBy({top: directionY * verticalScrollFactor, left: directionX * horizontalScrollFactor, behavior: 'instant'});
+				this.scrollAnimationId = window.requestAnimationFrame(animateScroll);
+			};
+
+			this.scrollAnimationId = window.requestAnimationFrame(animateScroll);
+		},
+
+		// scrollMode 'native'
+		didScroll (x, y) {
+			this.scrollPos.left = x;
+			this.scrollPos.top = y;
+		},
+
+		getNodePosition (node) {
+			const
+				{left: nodeLeft, top: nodeTop, height: nodeHeight, width: nodeWidth} = node.getBoundingClientRect(),
+				{left: containerLeft, top: containerTop} = this.props.scrollContentRef.current.getBoundingClientRect(),
+				{scrollLeft, scrollTop} = this.props.scrollContentRef.current,
+				left = this.isHorizontal() ? (scrollLeft + nodeLeft - containerLeft) : null,
+				top = this.isVertical() ? (scrollTop + nodeTop - containerTop) : null;
+
+			return {
+				left,
+				top,
+				width: nodeWidth,
+				height: nodeHeight
+			};
+		},
+
+		isVertical () {
+			return (this.props.direction !== 'horizontal');
+		},
+
+		isHorizontal () {
+			return (this.props.direction !== 'vertical');
+		},
+
+		calculateMetrics () {
+			const
+				{scrollBounds: bounds} = this,
+				{scrollWidth, scrollHeight, clientWidth, clientHeight} = this.props.scrollContentRef.current;
+
+			bounds.scrollWidth = scrollWidth;
+			bounds.scrollHeight = scrollHeight;
+			bounds.clientWidth = clientWidth;
+			bounds.clientHeight = clientHeight;
+			bounds.maxLeft = Math.max(0, scrollWidth - clientWidth);
+			bounds.maxTop = Math.max(0, scrollHeight - clientHeight);
+		},
+
+		syncClientSize () {
+			const node = this.props.scrollContentRef.current;
+
+			if (!node) {
+				return false;
+			}
+
+			const
+				{clientWidth, clientHeight} = node,
+				{scrollBounds: bounds} = this;
+
+			if (clientWidth !== bounds.clientWidth || clientHeight !== bounds.clientHeight) {
+				this.calculateMetrics();
+				return true;
+			}
+
+			return false;
+		}
+	};
+
+	return {handle, setProps};
+};
 
 /**
  * An unstyled base scroller component.
@@ -15,262 +200,118 @@ import css from './Scroller.module.less';
  * @ui
  * @public
  */
-class ScrollerBasic extends Component {
-	static displayName = 'ui:ScrollerBasic';
+const ScrollerBasic = (componentProps) => {
+	checkPropTypes(ScrollerBasic, componentProps);
 
-	static propTypes = /** @lends ui/Scroller.ScrollerBasic.prototype */ {
-		children: PropTypes.node.isRequired,
+	const {
+		ref,
+		className,
+		direction,
+		isVerticalScrollbarVisible,
+		scrollContentRef,
+		style,
+		...rest
+	} = componentProps;
+	const apiRef = useRef(null);
 
-		/**
-		 * Callback method of scrollTo.
-		 * Normally, `useScroll` should set this value.
-		 *
-		 * @type {Function}
-		 * @private
-		 */
-		cbScrollTo: PropTypes.func,
-
-		/**
-		 * Direction of the scroller.
-		 *
-		 * Valid values are:
-		 * * `'both'`,
-		 * * `'horizontal'`, and
-		 * * `'vertical'`.
-		 *
-		 * @type {String}
-		 * @default 'both'
-		 * @public
-		 */
-		direction: PropTypes.oneOf(['both', 'horizontal', 'vertical']),
-
-		/**
-		 * Prop to check context value if Scrollbar exists or not.
-		 *
-		 * @type {Boolean}
-		 * @private
-		 */
-		isVerticalScrollbarVisible: PropTypes.bool,
-
-		/**
-		 * `true` if RTL, `false` if LTR.
-		 *
-		 * @type {Boolean}
-		 * @private
-		 */
-		rtl: PropTypes.bool,
-
-		/**
-		 * Ref for scroll content
-		 *
-		 * @type {Object|Function}
-		 * @private
-		 */
-		scrollContentRef: EnactPropTypes.ref
-	};
-
-	constructor (props) {
-		super(props);
-		checkPropTypes(this, props);
+	if (apiRef.current == null) {
+		apiRef.current = createScrollerBasicHandle();
 	}
 
-	componentDidMount () {
-		this.calculateMetrics();
-	}
+	const prevVerticalScrollbarVisibleRef = useRef(isVerticalScrollbarVisible);
+	const [, forceUpdate] = useReducer(x => x + 1, 0);
 
-	componentDidUpdate (prevProps) {
-		checkPropTypes(this, this.props, prevProps);
-		this.calculateMetrics();
-		if (this.props.isVerticalScrollbarVisible && !prevProps.isVerticalScrollbarVisible) {
-			this.forceUpdate();
+	useLayoutEffect(() => {
+		const nextProps = {...componentProps};
+		delete nextProps.ref;
+		apiRef.current.setProps(nextProps);
+		apiRef.current.handle.calculateMetrics();
+
+		// Scrollbar insertion can change client size after the first measurement.
+		if (isVerticalScrollbarVisible && !prevVerticalScrollbarVisibleRef.current) {
+			forceUpdate();
 		}
-	}
+		prevVerticalScrollbarVisibleRef.current = isVerticalScrollbarVisible;
+	});
 
-	scrollAnimationId = null;
+	useImperativeHandle(ref, () => apiRef.current.handle, []);
 
-	scrollBounds = {
-		clientWidth: 0,
-		clientHeight: 0,
-		scrollWidth: 0,
-		scrollHeight: 0,
-		maxLeft: 0,
-		maxTop: 0
-	};
+	const mergedStyle = Object.assign({}, style, {
+		overflowX: direction !== 'vertical' ? 'auto' : 'hidden',
+		overflowY: direction !== 'horizontal' ? 'auto' : 'hidden'
+	});
 
-	scrollPos = {
-		top: 0,
-		left: 0
-	};
+	// Props used here are destructured above; the rest of the non-DOM props are only read through the handle
+	// (`handle.props`) or by `useScroll`, so they are removed before spreading onto the DOM node.
+	delete rest.cbScrollTo;
+	delete rest.isHorizontalScrollbarVisible;
+	delete rest.rtl;
+	delete rest.scrollContainerContainsDangerously;
+	delete rest.scrollMode;
+	delete rest.setThemeScrollContentHandle;
 
-	getScrollBounds = () => this.scrollBounds;
+	return (
+		<div
+			{...rest}
+			className={classNames(className, css.scroller)}
+			ref={scrollContentRef}
+			style={mergedStyle}
+		/>
+	);
+};
 
-	getRtlPositionX = (x) => {
-		if (this.props.rtl) {
-			return (platform.chrome < 85) ? this.scrollBounds.maxLeft - x : -x; // Chrome lower than 85 has a bug with RTL scrollLeft
-		}
-		return x;
-	};
+ScrollerBasic.displayName = 'ui:ScrollerBasic';
 
-	// scrollMode 'translate'
-	setScrollPosition (x, y) {
-		const node = this.props.scrollContentRef.current;
-
-		if (this.isVertical()) {
-			node.scrollTop = y;
-			this.scrollPos.top = y;
-		}
-		if (this.isHorizontal()) {
-			node.scrollLeft = this.getRtlPositionX(x);
-			this.scrollPos.left = x;
-		}
-	}
-
-	// scrollMode 'native'
-	scrollToPosition (left, top, behavior, repeat) {
-		const node = this.props.scrollContentRef.current;
-		const smoothBehavior = behavior === 'smooth';
-
-		if (platform.chrome && smoothBehavior && repeat) {
-			this.animateScroll(this.getRtlPositionX(left), top, node);
-		} else {
-			if (this.scrollAnimationId) {
-				window.cancelAnimationFrame(this.scrollAnimationId);
-				this.scrollAnimationId = null;
-			}
-			node.scrollTo({left: this.getRtlPositionX(left), top, behavior});
-		}
-	}
+ScrollerBasic.propTypes = /** @lends ui/Scroller.ScrollerBasic.prototype */ {
+	children: PropTypes.node.isRequired,
 
 	/**
-	 * Programmatically animates the native scroll position of `node` toward the target `left`/`top`
-	 * offsets using `requestAnimationFrame`. It computes the scroll direction on each axis, then repeatedly
-	 * calls `scrollBy` with a dynamic step (10% of remaining distance, minimum 8px) until the target is reached
-	 * or 1s has elapsed. Used as a Chrome fallback when repeating a smooth scroll.
+	 * Callback method of scrollTo.
+	 * Normally, `useScroll` should set this value.
+	 *
+	 * @type {Function}
+	 * @private
 	 */
-	animateScroll (left, top, node) {
-		const directionX = Math.sign(left - node.scrollLeft);
-		const directionY = Math.sign(top - node.scrollTop);
-		const startTime = performance.now();
+	cbScrollTo: PropTypes.func,
 
-		const animateScroll = (currentTime) => {
-			const elapsed = (currentTime - startTime) / 1000;
-			const scrollLeft = directionX > 0 ? node.scrollLeft < left : node.scrollLeft > left;
-			const scrollTop = directionY > 0 ? node.scrollTop < top : node.scrollTop > top;
+	/**
+	 * Direction of the scroller.
+	 *
+	 * Valid values are:
+	 * * `'both'`,
+	 * * `'horizontal'`, and
+	 * * `'vertical'`.
+	 *
+	 * @type {String}
+	 * @default 'both'
+	 * @public
+	 */
+	direction: PropTypes.oneOf(['both', 'horizontal', 'vertical']),
 
-			// Stop animating if the target is reached or 1s has elapsed since animation started
-			if ((!scrollTop && !scrollLeft) || elapsed > 1) {
-				// Fallback: if timed out before reaching target, jump there with smooth scroll
-				if (elapsed > 1 && (node.scrollLeft !== left || node.scrollTop !== top)) {
-					node.scrollTo({top, left, behavior: 'smooth'});
-				}
-				return;
-			}
+	/**
+	 * Prop to check context value if Scrollbar exists or not.
+	 *
+	 * @type {Boolean}
+	 * @private
+	 */
+	isVerticalScrollbarVisible: PropTypes.bool,
 
-			// Clamp the step to the remaining distance so the final frame lands exactly on the target
-			// instead of overshooting by up to the minimum step (8px), which would push a focused item
-			// anchored to the start edge (e.g. `stickTo="start"`) past that edge and clip it.
-			const remainingX = Math.abs(left - node.scrollLeft);
-			const remainingY = Math.abs(top - node.scrollTop);
-			const horizontalScrollFactor = Math.min(Math.max(remainingX * 0.1, 8), remainingX);
-			const verticalScrollFactor = Math.min(Math.max(remainingY * 0.1, 8), remainingY);
+	/**
+	 * `true` if RTL, `false` if LTR.
+	 *
+	 * @type {Boolean}
+	 * @private
+	 */
+	rtl: PropTypes.bool,
 
-			node.scrollBy({top: directionY * verticalScrollFactor, left: directionX * horizontalScrollFactor, behavior: 'instant'});
-			this.scrollAnimationId = window.requestAnimationFrame(animateScroll);
-		};
-
-		this.scrollAnimationId = window.requestAnimationFrame(animateScroll);
-	}
-
-	// scrollMode 'native'
-	didScroll (x, y) {
-		this.scrollPos.left = x;
-		this.scrollPos.top = y;
-	}
-
-	getNodePosition = (node) => {
-		const
-			{left: nodeLeft, top: nodeTop, height: nodeHeight, width: nodeWidth} = node.getBoundingClientRect(),
-			{left: containerLeft, top: containerTop} = this.props.scrollContentRef.current.getBoundingClientRect(),
-			{scrollLeft, scrollTop} = this.props.scrollContentRef.current,
-			left = this.isHorizontal() ? (scrollLeft + nodeLeft - containerLeft) : null,
-			top = this.isVertical() ? (scrollTop + nodeTop - containerTop) : null;
-
-		return {
-			left,
-			top,
-			width: nodeWidth,
-			height: nodeHeight
-		};
-	};
-
-	isVertical = () => {
-		return (this.props.direction !== 'horizontal');
-	};
-
-	isHorizontal = () => {
-		return (this.props.direction !== 'vertical');
-	};
-
-	calculateMetrics () {
-		const
-			{scrollBounds} = this,
-			{scrollWidth, scrollHeight, clientWidth, clientHeight} = this.props.scrollContentRef.current;
-
-		scrollBounds.scrollWidth = scrollWidth;
-		scrollBounds.scrollHeight = scrollHeight;
-		scrollBounds.clientWidth = clientWidth;
-		scrollBounds.clientHeight = clientHeight;
-		scrollBounds.maxLeft = Math.max(0, scrollWidth - clientWidth);
-		scrollBounds.maxTop = Math.max(0, scrollHeight - clientHeight);
-	}
-
-	syncClientSize = () => {
-		const node = this.props.scrollContentRef.current;
-
-		if (!node) {
-			return false;
-		}
-
-		const
-			{clientWidth, clientHeight} = node,
-			{scrollBounds} = this;
-
-		if (clientWidth !== scrollBounds.clientWidth || clientHeight !== scrollBounds.clientHeight) {
-			this.calculateMetrics();
-			return true;
-		}
-
-		return false;
-	};
-
-	render () {
-		const
-			{className, style, ...rest} = this.props,
-			mergedStyle = Object.assign({}, style, {
-				overflowX: this.isHorizontal() ? 'auto' : 'hidden',
-				overflowY: this.isVertical() ? 'auto' : 'hidden'
-			});
-
-		delete rest.cbScrollTo;
-		delete rest.direction;
-		delete rest.isHorizontalScrollbarVisible;
-		delete rest.isVerticalScrollbarVisible;
-		delete rest.rtl;
-		delete rest.scrollContainerContainsDangerously;
-		delete rest.scrollContentRef;
-		delete rest.scrollMode;
-		delete rest.setThemeScrollContentHandle;
-
-		return (
-			<div
-				{...rest}
-				className={classNames(className, css.scroller)}
-				ref={this.props.scrollContentRef}
-				style={mergedStyle}
-			/>
-		);
-	}
-}
+	/**
+	 * Ref for scroll content
+	 *
+	 * @type {Object|Function}
+	 * @private
+	 */
+	scrollContentRef: EnactPropTypes.ref
+};
 
 export default ScrollerBasic;
 export {

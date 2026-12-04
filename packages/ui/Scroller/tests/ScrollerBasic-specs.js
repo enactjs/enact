@@ -1,4 +1,6 @@
 import '@testing-library/jest-dom';
+import {render} from '@testing-library/react';
+import {createRef} from 'react';
 
 const mockPlatform = {};
 
@@ -13,27 +15,36 @@ import {ScrollerBasic} from '../Scroller';
 describe('ScrollBasic', () => {
 	let scrollContentRef;
 
+	function createInstance (props = {}) {
+		scrollContentRef = {current: null};
+		const ref = createRef();
+
+		render(
+			<ScrollerBasic ref={ref} direction="both" scrollContentRef={scrollContentRef} {...props}>
+				content
+			</ScrollerBasic>
+		);
+
+		const node = scrollContentRef.current;
+		node.scrollBy = jest.fn();
+		node.scrollTo = jest.fn();
+
+		return ref.current;
+	}
+
 	beforeEach(() => {
 		jest.createMockFromModule('@enact/core/platform');
-
-		scrollContentRef = {
-			current: {
-				scrollLeft: 0,
-				scrollTop: 0,
-				scrollBy: jest.fn(),
-				scrollTo: jest.fn()
-			}
-		};
 	});
 
 	afterEach(() => {
+		delete mockPlatform.chrome;
 		jest.clearAllMocks();
 	});
 
 	test(
 		'should call scrollTo on scrollToPosition',
 		() => {
-			const instance = new ScrollerBasic({scrollContentRef, direction: 'both'});
+			const instance = createInstance();
 
 			instance.scrollToPosition(100, 200, 'smooth');
 			expect(scrollContentRef.current.scrollTo).toHaveBeenCalledWith({left: 100, top: 200, behavior: 'smooth'});
@@ -46,7 +57,7 @@ describe('ScrollBasic', () => {
 	test(
 		'should cancel pending animation before calling scrollTo on scrollToPosition',
 		() => {
-			const instance = new ScrollerBasic({scrollContentRef, direction: 'both'});
+			const instance = createInstance();
 			const mockAnimationId = 42;
 			instance.scrollAnimationId = mockAnimationId;
 
@@ -63,7 +74,7 @@ describe('ScrollBasic', () => {
 	test(
 		'should not call cancelAnimationFrame when scrollAnimationId is null on scrollToPosition',
 		() => {
-			const instance = new ScrollerBasic({scrollContentRef, direction: 'both'});
+			const instance = createInstance();
 			instance.scrollAnimationId = null;
 
 			window.cancelAnimationFrame = jest.fn();
@@ -79,7 +90,7 @@ describe('ScrollBasic', () => {
 		() => {
 			mockPlatform.chrome = 132;
 
-			const instance = new ScrollerBasic({scrollContentRef, direction: 'both'});
+			const instance = createInstance();
 			instance.animateScroll = jest.fn();
 
 			instance.scrollToPosition(100, 200, 'smooth', true);
@@ -90,6 +101,178 @@ describe('ScrollBasic', () => {
 			delete mockPlatform.chrome;
 		}
 	);
+
+	describe('imperative API', () => {
+		function mockScrollNode (overrides = {}) {
+			const node = {
+				clientWidth: 100,
+				clientHeight: 50,
+				scrollWidth: 100,
+				scrollHeight: 50,
+				scrollLeft: 0,
+				scrollTop: 0,
+				scrollBy: jest.fn(),
+				scrollTo: jest.fn(),
+				getBoundingClientRect: () => ({left: 1, top: 2, width: 100, height: 50}),
+				...overrides
+			};
+			scrollContentRef.current = node;
+			return node;
+		}
+
+		test('should return the scroll bounds object', () => {
+			const instance = createInstance();
+
+			expect(instance.getScrollBounds()).toBe(instance.scrollBounds);
+		});
+
+		test('should update scroll position for both axes', () => {
+			const instance = createInstance();
+			const node = mockScrollNode();
+
+			instance.setScrollPosition(30, 40);
+
+			expect(node.scrollLeft).toBe(30);
+			expect(node.scrollTop).toBe(40);
+			expect(instance.scrollPos).toEqual({left: 30, top: 40});
+		});
+
+		test('should update only the horizontal position when direction is horizontal', () => {
+			const instance = createInstance({direction: 'horizontal'});
+
+			expect(scrollContentRef.current).toHaveStyle({overflowX: 'auto', overflowY: 'hidden'});
+
+			const node = mockScrollNode();
+
+			instance.setScrollPosition(30, 40);
+
+			expect(node.scrollLeft).toBe(30);
+			expect(node.scrollTop).toBe(0);
+			expect(instance.scrollPos).toEqual({left: 30, top: 0});
+		});
+
+		test('should update only the vertical position when direction is vertical', () => {
+			const instance = createInstance({direction: 'vertical'});
+
+			expect(scrollContentRef.current).toHaveStyle({overflowX: 'hidden', overflowY: 'auto'});
+
+			const node = mockScrollNode();
+
+			instance.setScrollPosition(30, 40);
+
+			expect(node.scrollLeft).toBe(0);
+			expect(node.scrollTop).toBe(40);
+			expect(instance.scrollPos).toEqual({left: 0, top: 40});
+		});
+
+		test('should map RTL scrollLeft for Chrome below 85 and for newer Chrome', () => {
+			mockPlatform.chrome = 80;
+			const legacy = createInstance({rtl: true});
+			legacy.scrollBounds.maxLeft = 500;
+			const legacyNode = mockScrollNode();
+
+			legacy.scrollToPosition(100, 20, 'instant');
+
+			expect(legacyNode.scrollTo).toHaveBeenCalledWith({left: 400, top: 20, behavior: 'instant'});
+
+			mockPlatform.chrome = 90;
+			const modern = createInstance({rtl: true});
+			const modernNode = mockScrollNode();
+
+			modern.scrollToPosition(100, 20, 'instant');
+
+			expect(modernNode.scrollTo).toHaveBeenCalledWith({left: -100, top: 20, behavior: 'instant'});
+		});
+
+		test('should store the native scroll position on didScroll', () => {
+			const instance = createInstance();
+
+			instance.didScroll(12, 34);
+
+			expect(instance.scrollPos).toEqual({left: 12, top: 34});
+		});
+
+		test('should measure a child against the scroll container', () => {
+			const horizontal = createInstance({direction: 'horizontal'});
+			mockScrollNode({scrollLeft: 5, scrollTop: 7});
+			const item = {
+				getBoundingClientRect: () => ({left: 11, top: 22, width: 30, height: 40})
+			};
+
+			expect(horizontal.getNodePosition(item)).toEqual({
+				left: 15,
+				top: null,
+				width: 30,
+				height: 40
+			});
+
+			const vertical = createInstance({direction: 'vertical'});
+			mockScrollNode({scrollLeft: 5, scrollTop: 7});
+
+			expect(vertical.getNodePosition(item)).toEqual({
+				left: null,
+				top: 27,
+				width: 30,
+				height: 40
+			});
+		});
+
+		test('should sync client size only when the node exists and its size changed', () => {
+			const instance = createInstance();
+			const {clientWidth, clientHeight, scrollWidth, scrollHeight} = instance.getScrollBounds();
+
+			expect(instance.syncClientSize()).toBe(false);
+
+			mockScrollNode({
+				clientWidth: clientWidth + 10,
+				clientHeight,
+				scrollWidth: scrollWidth + 40,
+				scrollHeight
+			});
+
+			expect(instance.syncClientSize()).toBe(true);
+			expect(instance.getScrollBounds()).toEqual(expect.objectContaining({
+				clientWidth: clientWidth + 10,
+				scrollWidth: scrollWidth + 40,
+				maxLeft: Math.max(0, scrollWidth + 40 - (clientWidth + 10))
+			}));
+
+			scrollContentRef.current = null;
+
+			expect(instance.syncClientSize()).toBe(false);
+		});
+
+		test('should measure again after an extra update only when the vertical scrollbar becomes visible', () => {
+			scrollContentRef = {current: null};
+			const ref = createRef();
+			const props = {ref, direction: 'both', scrollContentRef};
+			const {rerender} = render(
+				<ScrollerBasic {...props} isVerticalScrollbarVisible={false}>
+					content
+				</ScrollerBasic>
+			);
+			const calculateMetrics = jest.spyOn(ref.current, 'calculateMetrics');
+
+			rerender(
+				<ScrollerBasic {...props} isVerticalScrollbarVisible>
+					content
+				</ScrollerBasic>
+			);
+
+			// Once for the prop change and once more for the forced update
+			expect(calculateMetrics).toHaveBeenCalledTimes(2);
+
+			calculateMetrics.mockClear();
+			rerender(
+				<ScrollerBasic {...props} isVerticalScrollbarVisible>
+					content
+				</ScrollerBasic>
+			);
+
+			// Still visible: no forced update
+			expect(calculateMetrics).toHaveBeenCalledTimes(1);
+		});
+	});
 
 	describe('animateScroll', () => {
 		let rafCallbacks;
@@ -126,11 +309,10 @@ describe('ScrollBasic', () => {
 		test(
 			'should call scrollBy with a dynamic step (10% of remaining distance) during animateScroll',
 			() => {
-				scrollContentRef.current.scrollLeft = 0;
-				scrollContentRef.current.scrollTop = 0;
-
-				const instance = new ScrollerBasic({scrollContentRef, direction: 'both'});
+				const instance = createInstance();
 				const node = scrollContentRef.current;
+				node.scrollLeft = 0;
+				node.scrollTop = 0;
 
 				instance.animateScroll(200, 100, node);
 
@@ -148,11 +330,10 @@ describe('ScrollBasic', () => {
 		test(
 			'should use minimum step of 8px when remaining distance is less than 80px',
 			() => {
-				scrollContentRef.current.scrollLeft = 0;
-				scrollContentRef.current.scrollTop = 0;
-
-				const instance = new ScrollerBasic({scrollContentRef, direction: 'both'});
+				const instance = createInstance();
 				const node = scrollContentRef.current;
+				node.scrollLeft = 0;
+				node.scrollTop = 0;
 
 				// 50px remaining → 10% = 5px < 8px minimum
 				instance.animateScroll(50, 50, node);
@@ -170,11 +351,10 @@ describe('ScrollBasic', () => {
 		test(
 			'should stop animating and not call scrollBy when target is already reached',
 			() => {
-				scrollContentRef.current.scrollLeft = 100;
-				scrollContentRef.current.scrollTop = 200;
-
-				const instance = new ScrollerBasic({scrollContentRef, direction: 'both'});
+				const instance = createInstance();
 				const node = scrollContentRef.current;
+				node.scrollLeft = 100;
+				node.scrollTop = 200;
 
 				// Target equals current position → already reached
 				instance.animateScroll(100, 200, node);
@@ -189,11 +369,10 @@ describe('ScrollBasic', () => {
 		test(
 			'should stop animation and call scrollTo with smooth behavior when 1s timeout elapses before reaching target',
 			() => {
-				scrollContentRef.current.scrollLeft = 0;
-				scrollContentRef.current.scrollTop = 0;
-
-				const instance = new ScrollerBasic({scrollContentRef, direction: 'both'});
+				const instance = createInstance();
 				const node = scrollContentRef.current;
+				node.scrollLeft = 0;
+				node.scrollTop = 0;
 
 				instance.animateScroll(500, 500, node);
 
@@ -207,11 +386,10 @@ describe('ScrollBasic', () => {
 		test(
 			'should not call scrollTo fallback when target is reached exactly at timeout boundary',
 			() => {
-				scrollContentRef.current.scrollLeft = 500;
-				scrollContentRef.current.scrollTop = 500;
-
-				const instance = new ScrollerBasic({scrollContentRef, direction: 'both'});
+				const instance = createInstance();
 				const node = scrollContentRef.current;
+				node.scrollLeft = 500;
+				node.scrollTop = 500;
 
 				// Target already reached
 				instance.animateScroll(500, 500, node);
@@ -225,11 +403,10 @@ describe('ScrollBasic', () => {
 		test(
 			'should continue requesting animation frames until target is reached',
 			() => {
-				scrollContentRef.current.scrollLeft = 0;
-				scrollContentRef.current.scrollTop = 0;
-
-				const instance = new ScrollerBasic({scrollContentRef, direction: 'both'});
+				const instance = createInstance();
 				const node = scrollContentRef.current;
+				node.scrollLeft = 0;
+				node.scrollTop = 0;
 
 				instance.animateScroll(100, 0, node);
 
