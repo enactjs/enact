@@ -1,10 +1,11 @@
 import {on, off} from '@enact/core/dispatcher';
 import {checkPropTypes} from '@enact/core/util';
-import {forwardCustom, forProp, handle, oneOf, stop, forEventProp, call} from '@enact/core/handle';
+import {forwardCustom, forProp, handle, oneOf, stop, forEventProp} from '@enact/core/handle';
+import useHandlers from '@enact/core/useHandlers';
 import classNames from 'classnames';
 import invariant from 'invariant';
 import PropTypes from 'prop-types';
-import {cloneElement, Component} from 'react';
+import {cloneElement, use, useLayoutEffect, useRef, useState} from 'react';
 import ReactDOM from 'react-dom';
 
 import Cancelable from '../Cancelable';
@@ -14,252 +15,270 @@ import Scrim from './Scrim';
 
 import css from './FloatingLayer.module.less';
 
+// Keeps the floating layer node scrolled to its origin
+const handleScroll = (ev) => {
+	const {currentTarget} = ev;
+	currentTarget.scrollTop = 0;
+	currentTarget.scrollLeft = 0;
+};
+
+const handleClose = handle(
+	forProp('open', true),
+	forwardCustom('onDismiss')
+);
+
+const handleClick = handle(
+	forProp('noAutoDismiss', false),
+	forProp('open', true),
+	forwardCustom('onDismiss', () => ({detail: {inputType: 'click'}}))
+);
+
+const handleNotify = oneOf(
+	[forEventProp('action', 'close'), handleClose],
+	[forEventProp('action', 'mount'), (ev, props, {setFloatingLayer}) => setFloatingLayer(ev)]
+);
+
+const floatingLayerHandlers = {
+	handleClick,
+	handleNotify
+};
+
 /**
  * A component that creates an entry point to the new render tree.
  *
  * This is used for modal components such as popups.
  *
- * @class FloatingLayerBase
+ * @function FloatingLayerBase
  * @memberof ui/FloatingLayer
  * @ui
  * @public
  */
-class FloatingLayerBase extends Component {
-	static displayName = 'FloatingLayer';
-
-	static propTypes = /** @lends ui/FloatingLayer.FloatingLayerBase.prototype */ {
-		/**
-		 * CSS classes for FloatingLayer.
-		 *
-		 * @type {String}
-		 * @default 'enact-fit enact-clip enact-untouchable'
-		 * @public
-		 */
-		floatLayerClassName: PropTypes.string,
-
-		/**
-		 * Element id for floating layer.
-		 *
-		 * @type {String}
-		 * @default 'floatLayer'
-		 * @public
-		 */
-		floatLayerId: PropTypes.string,
-
-		/**
-		 * Prevents FloatingLayer from hiding when the user presses cancel/back (e.g. `ESC`) key or
-		 * clicks outside the floating layer.
-		 *
-		 * @type {Boolean}
-		 * @default false
-		 * @public
-		 */
-		noAutoDismiss: PropTypes.bool,
-
-		/**
-		 * Called when floating layer is closed.
-		 *
-		 * @type {Function}
-		 * @public
-		 */
-		onClose: PropTypes.func,
-
-		/**
-		 * Called when a closing action is invoked.
-		 *
-		 * These actions may include pressing cancel/back (e.g. `ESC`) key or programmatically closing
-		 * by `FloatingLayerDecorator`. When cancel key is pressed, the function will only invoke if
-		 * `noAutoDismiss` is set to `false`.
-		 *
-		 * When pressing `ESC` key, event payload carries `detail` property containing `inputType`
-		 * value of `'key'`.
-		 * When clicking outside the boundary of the popup, event payload carries `detail` property
-		 * containing `inputType` value of `'click'`.
-		 *
-		 * @type {Function}
-		 * @public
-		 */
-		onDismiss: PropTypes.func,
-
-		/**
-		 * Called when floating layer is opened. It will only be invoked for the first render.
-		 *
-		 * @type {Function}
-		 * @public
-		 */
-		onOpen: PropTypes.func,
-
-		/**
-		 * Renders the floating layer and its components.
-		 *
-		 * @type {Boolean}
-		 * @default false
-		 * @public
-		 */
-		open: PropTypes.bool,
-
-		/**
-		 * The scrim type that overlays FloatingLayer.
-		 *
-		 * It can be either `'transparent'`, `'translucent'`, or `'none'`.
-		 *
-		 * @type {String}
-		 * @default 'translucent'
-		 * @public
-		 */
-		scrimType: PropTypes.oneOf(['transparent', 'translucent', 'none'])
+function FloatingLayerBase ({
+	children,
+	className,
+	floatLayerClassName = 'enact-fit enact-clip enact-untouchable',
+	floatLayerId = 'floatLayer',
+	noAutoDismiss = false,
+	onClose,
+	onDismiss,
+	onOpen,
+	open = false,
+	scrimType = 'translucent',
+	...rest
+}) {
+	// Props, including the resolved defaults, passed to the forwarded event handlers
+	const props = {
+		children,
+		className,
+		floatLayerClassName,
+		floatLayerId,
+		noAutoDismiss,
+		onClose,
+		onDismiss,
+		onOpen,
+		open,
+		scrimType,
+		...rest
 	};
+	checkPropTypes(FloatingLayerBase, props);
 
-	static contextType = FloatingLayerContext;
+	// The floating layer node reported by `FloatingLayerDecorator`
+	const floatingLayerRef = useRef(null);
+	// The node the layer is portaled into. Set once the layer is first ready to render.
+	const [renderTarget, setRenderTarget] = useState(null);
+	const readyToRender = renderTarget !== null;
+	// `open` and `readyToRender` from the previous commit, to detect transitions
+	const prevRef = useRef({open, readyToRender});
 
-	static defaultProps = {
-		floatLayerClassName: 'enact-fit enact-clip enact-untouchable',
-		floatLayerId: 'floatLayer',
-		noAutoDismiss: false,
-		open: false,
-		scrimType: 'translucent'
-	};
-
-	constructor (props) {
-		super(props);
-		checkPropTypes(this, props);
-
-		this.node = null;
-		this.state = {
-			readyToRender: false
-		};
-	}
-
-	componentDidMount () {
-		// Must register first in order to obtain the floating layer node reference before trying
-		// to render into it
-		if (this.context && typeof this.context === 'function') {
-			this.controller = this.context(this.handleNotify.bind(this));
-		}
-
-		if (this.props.scrimType === 'none' && this.props.open) {
-			on('click', this.handleClick);
-		}
-	}
-
-	componentDidUpdate (prevProps, prevState) {
-		const {open, scrimType} = this.props;
-
-		checkPropTypes(this, this.props, prevProps);
-
-		if (prevProps.open && !open) {
-			// when open changes to false, forward close
-			forwardCustom('onClose')(null, this.props);
-		} else if (!prevProps.open && open && !this.state.readyToRender) {
-			// when open changes to true and node hasn't rendered, render it
-			this.readyToRender();
-		} else if (this.state.readyToRender &&
-			(!prevState.readyToRender || (prevState.readyToRender && open && !prevProps.open))
-		) {
-			// when node has been rendered and either it was just rendered in this update cycle or
-			// the open prop changed in this cycle, forward open
-			forwardCustom('onOpen')(null, this.props);
-		}
-
-		if (scrimType === 'none') {
-			if (!prevProps.open && open) {
-				on('click', this.handleClick);
-			} else if (prevProps.open && !open) {
-				off('click', this.handleClick);
-			}
-		}
-	}
-
-	componentWillUnmount () {
-		if (this.floatingLayer) {
-			off('scroll', this.handleScroll, this.floatingLayer);
-			this.floatingLayer = null;
-		}
-
-		off('click', this.handleClick);
-
-		if (this.controller) {
-			this.controller.unregister();
-		}
-	}
-
-	handleNotify = oneOf(
-		[forEventProp('action', 'close'), call('handleClose')],
-		[forEventProp('action', 'mount'), call('setFloatingLayer')]
-	).bind(this);
-
-	setFloatingLayer ({floatingLayer}) {
-		const isNewLayer = !this.floatingLayer && floatingLayer;
-		this.floatingLayer = floatingLayer;
-
-		// the first time we have a valid floating layer container and this instance is set to open,
-		// we need to render the layer.
-		if (isNewLayer && this.props.open && !this.state.readyToRender) {
-			this.readyToRender();
-		}
-	}
-
-	handleClose = handle(
-		forProp('open', true),
-		forwardCustom('onDismiss')
-	).bind(this);
-
-	handleClick = handle(
-		forProp('noAutoDismiss', false),
-		forProp('open', true),
-		forwardCustom('onDismiss', () => ({detail: {inputType: 'click'}}))
-	).bind(this);
-
-	handleScroll = (ev) => {
-		const {currentTarget} = ev;
-		currentTarget.scrollTop = 0;
-		currentTarget.scrollLeft = 0;
-	};
-
-	stopPropagation = (ev) => {
-		ev.nativeEvent.stopImmediatePropagation();
-
-		if (this.props.children.props.onClick) {
-			this.props.children.props.onClick();
-		}
-	};
-
-	readyToRender () {
-		if (this.state.readyToRender) return;
+	const prepareToRender = () => {
+		if (readyToRender) return;
 
 		invariant(
-			this.floatingLayer,
+			floatingLayerRef.current,
 			'FloatingLayer cannot be used outside the subtree of a FloatingLayerDecorator'
 		);
 
-		on('scroll', this.handleScroll, this.floatingLayer);
+		setRenderTarget(floatingLayerRef.current);
+	};
 
-		this.setState({readyToRender: true});
-	}
+	const setFloatingLayer = ({floatingLayer}) => {
+		const isNewLayer = !floatingLayerRef.current && floatingLayer;
+		floatingLayerRef.current = floatingLayer;
 
-	render () {
-		const {children, className, floatLayerClassName, open, scrimType, ...rest} = this.props;
-		const mergedClassName = classNames(floatLayerClassName, css.floatingLayer, className);
+		// the first time we have a valid floating layer container and this instance is set to open,
+		// we need to render the layer.
+		if (isNewLayer && open && !readyToRender) {
+			prepareToRender();
+		} else if (readyToRender && floatingLayer && floatingLayer !== renderTarget) {
+			// once rendered, follow the container if it reports a different node
+			setRenderTarget(floatingLayer);
+		}
+	};
 
-		delete rest.floatLayerId;
-		delete rest.noAutoDismiss;
-		delete rest.onClose;
-		delete rest.onDismiss;
-		delete rest.onOpen;
+	const handlers = useHandlers(floatingLayerHandlers, props, {setFloatingLayer});
+	const registerFloatingLayer = use(FloatingLayerContext);
 
-		if (open && this.state.readyToRender) {
-			return ReactDOM.createPortal(
-				<div className={mergedClassName} {...rest}>
-					{scrimType !== 'none' ? <Scrim type={scrimType} onClick={this.handleClick} /> : null}
-					{cloneElement(children, {onClick: this.stopPropagation})}
-				</div>,
-				this.floatingLayer
-			);
+	// Must register first in order to obtain the floating layer node reference before trying
+	// to render into it
+	useLayoutEffect(() => {
+		let controller = null;
+
+		if (registerFloatingLayer && typeof registerFloatingLayer === 'function') {
+			controller = registerFloatingLayer(handlers.handleNotify);
 		}
 
-		return null;
+		return () => {
+			floatingLayerRef.current = null;
+
+			if (controller) {
+				controller.unregister();
+			}
+		};
+	}, [handlers, registerFloatingLayer]);
+
+	useLayoutEffect(() => {
+		if (!renderTarget) return;
+
+		on('scroll', handleScroll, renderTarget);
+
+		return () => off('scroll', handleScroll, renderTarget);
+	}, [renderTarget]);
+
+	// Without a scrim, a click anywhere outside the layer dismisses it while it is open
+	useLayoutEffect(() => {
+		if (scrimType !== 'none' || !open) return;
+
+		on('click', handlers.handleClick);
+
+		return () => off('click', handlers.handleClick);
+	}, [handlers, open, scrimType]);
+
+	// Runs after every commit to detect open/ready transitions and forward `onOpen`/`onClose`.
+	// On the first commit the previous values equal the current ones, so nothing is forwarded.
+	useLayoutEffect(() => {
+		const {open: prevOpen, readyToRender: prevReadyToRender} = prevRef.current;
+		prevRef.current = {open, readyToRender};
+
+		if (prevOpen && !open) {
+			// when open changes to false, forward close
+			forwardCustom('onClose')(null, props);
+		} else if (!prevOpen && open && !readyToRender) {
+			// when open changes to true and node hasn't rendered, render it
+			prepareToRender();
+		} else if (readyToRender && (!prevReadyToRender || (open && !prevOpen))) {
+			// when node has been rendered and either it was just rendered in this update cycle or
+			// the open prop changed in this cycle, forward open
+			forwardCustom('onOpen')(null, props);
+		}
+	});
+
+	const stopPropagation = (ev) => {
+		ev.nativeEvent.stopImmediatePropagation();
+
+		if (children.props.onClick) {
+			children.props.onClick();
+		}
+	};
+
+	if (open && readyToRender) {
+		const mergedClassName = classNames(floatLayerClassName, css.floatingLayer, className);
+
+		return ReactDOM.createPortal(
+			<div className={mergedClassName} {...rest}>
+				{scrimType !== 'none' ? <Scrim type={scrimType} onClick={handlers.handleClick} /> : null}
+				{cloneElement(children, {onClick: stopPropagation})}
+			</div>,
+			renderTarget
+		);
 	}
+
+	return null;
 }
+
+FloatingLayerBase.displayName = 'FloatingLayer';
+
+FloatingLayerBase.propTypes = /** @lends ui/FloatingLayer.FloatingLayerBase.prototype */ {
+	/**
+	 * CSS classes for FloatingLayer.
+	 *
+	 * @type {String}
+	 * @default 'enact-fit enact-clip enact-untouchable'
+	 * @public
+	 */
+	floatLayerClassName: PropTypes.string,
+
+	/**
+	 * Element id for floating layer.
+	 *
+	 * @type {String}
+	 * @default 'floatLayer'
+	 * @public
+	 */
+	floatLayerId: PropTypes.string,
+
+	/**
+	 * Prevents FloatingLayer from hiding when the user presses cancel/back (e.g. `ESC`) key or
+	 * clicks outside the floating layer.
+	 *
+	 * @type {Boolean}
+	 * @default false
+	 * @public
+	 */
+	noAutoDismiss: PropTypes.bool,
+
+	/**
+	 * Called when floating layer is closed.
+	 *
+	 * @type {Function}
+	 * @public
+	 */
+	onClose: PropTypes.func,
+
+	/**
+	 * Called when a closing action is invoked.
+	 *
+	 * These actions may include pressing cancel/back (e.g. `ESC`) key or programmatically closing
+	 * by `FloatingLayerDecorator`. When cancel key is pressed, the function will only invoke if
+	 * `noAutoDismiss` is set to `false`.
+	 *
+	 * When pressing `ESC` key, event payload carries `detail` property containing `inputType`
+	 * value of `'key'`.
+	 * When clicking outside the boundary of the popup, event payload carries `detail` property
+	 * containing `inputType` value of `'click'`.
+	 *
+	 * @type {Function}
+	 * @public
+	 */
+	onDismiss: PropTypes.func,
+
+	/**
+	 * Called when floating layer is opened. It will only be invoked for the first render.
+	 *
+	 * @type {Function}
+	 * @public
+	 */
+	onOpen: PropTypes.func,
+
+	/**
+	 * Renders the floating layer and its components.
+	 *
+	 * @type {Boolean}
+	 * @default false
+	 * @public
+	 */
+	open: PropTypes.bool,
+
+	/**
+	 * The scrim type that overlays FloatingLayer.
+	 *
+	 * It can be either `'transparent'`, `'translucent'`, or `'none'`.
+	 *
+	 * @type {String}
+	 * @default 'translucent'
+	 * @public
+	 */
+	scrimType: PropTypes.oneOf(['transparent', 'translucent', 'none'])
+};
 
 const handleCancel = handle(
 	// can't use forProp safely since either could be undefined ~= false
