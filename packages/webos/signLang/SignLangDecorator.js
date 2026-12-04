@@ -97,8 +97,6 @@ const SignLangDecorator = hoc(defaultConfig, (config, Wrapped) => {
 		const handlers = useHandlers(signLangDecoratorHandlers, props, {requestSignLang, signLangDelayIdRef});
 
 		const wrappedProps = Object.assign({}, props);
-		delete wrappedProps.onBlur;
-		delete wrappedProps.onFocus;
 		delete wrappedProps.signLangId;
 		delete wrappedProps.signLangOption;
 
