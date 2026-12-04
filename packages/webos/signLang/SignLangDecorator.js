@@ -1,6 +1,6 @@
 import {forward} from '@enact/core/handle';
-import useHandlers from '@enact/core/useHandlers';
 import hoc from '@enact/core/hoc';
+import useHandlers from '@enact/core/useHandlers';
 import {checkPropTypes} from '@enact/core/util';
 import PropTypes from 'prop-types';
 import {useRef} from 'react';
@@ -13,11 +13,11 @@ const forwardFocus = forward('onFocus');
 const signLangDecoratorHandlers = {
 	onFocus: (ev, props, {requestSignLang, signLangDelayIdRef}) => {
 		forwardFocus(ev, props);
-		requestSignLang({...props, active: true, signLangDelayIdRef});
+		requestSignLang(true, props, signLangDelayIdRef);
 	},
 	onBlur: (ev, props, {requestSignLang, signLangDelayIdRef}) => {
 		forwardBlur(ev, props);
-		requestSignLang({...props, active: false, signLangDelayIdRef});
+		requestSignLang(false, props, signLangDelayIdRef);
 	}
 };
 
@@ -71,7 +71,7 @@ const defaultConfig = {
 const SignLangDecorator = hoc(defaultConfig, (config, Wrapped) => {
 	const {signLangDelay} = config;
 
-	const requestSignLang = ({active, signLangDelayIdRef, signLangId = '', signLangOption = {}}) => {
+	const requestSignLang = (active, {signLangId = '', signLangOption = {}}, signLangDelayIdRef) => {
 		if (signLangId.length > 0) {
 			if (active) {
 				if (signLangDelay === 0) {
