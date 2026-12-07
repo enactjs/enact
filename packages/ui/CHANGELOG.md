@@ -8,6 +8,10 @@ The following is a curated list of changes in the Enact ui module, newest change
 
 - `ui/VirtualList.VirtualListBasic` scroll animation method for `scrollMode: native`
 
+### Fixed
+
+- `ui/Scroller` native scroll animation to land exactly on the target position instead of overshooting by up to one animation step
+
 ## [5.4.4] - 2026-05-22
 
 ### Fixed
