@@ -1,7 +1,7 @@
 import hoc from '@enact/core/hoc';
-import {WithRef} from '@enact/core/internal/WithRef';
+import {getFragmentHostNode} from '@enact/core/internal/fragmentHost';
 import {checkPropTypes} from '@enact/core/util';
-import {useLayoutEffect, useRef} from 'react';
+import {Fragment, useCallback, useLayoutEffect, useRef} from 'react';
 import PropTypes from 'prop-types';
 
 /**
@@ -56,29 +56,41 @@ import PropTypes from 'prop-types';
  * @public
  */
 const VoiceControlDecorator = hoc((config, Wrapped) => {
-	const WithRefComponent = WithRef(Wrapped);
-
 	// eslint-disable-next-line no-shadow
 	const VoiceControlDecorator = (props) => {
 		checkPropTypes(VoiceControlDecorator, props);
 
 		const {onVoice, ...rest} = props;
-		const nodeRef = useRef(null);
+		const childRef = useRef(null);
+		const fragmentNodeRef = useRef(null);
+
+		const getNode = useCallback((node) => {
+			if (node && !(node.hasAttribute('data-webos-voice-event-target') || node.hasAttribute('data-webos-voice-intent'))) {
+				return node.querySelector('[data-webos-voice-event-target]') || node.querySelector('[data-webos-voice-intent]');
+			}
+
+			return node;
+		}, []);
 
 		useLayoutEffect(() => {
-			let node = nodeRef.current;
-			if (node && !(node.hasAttribute('data-webos-voice-event-target') || node.hasAttribute('data-webos-voice-intent'))) {
-				node = node.querySelector('[data-webos-voice-event-target]') || node.querySelector('[data-webos-voice-intent]');
-			}
-			if (node) node.addEventListener('webOSVoice', onVoice);
+			const child = childRef.current;
+			const childElement = child && child.nodeType === window.Node.ELEMENT_NODE ? child : null;
+			const root = getFragmentHostNode(fragmentNodeRef.current);
+
+			const searchRoot = root && (!childElement || root.contains(childElement)) ? root : childElement;
+			const target = getNode(searchRoot);
+
+			if (target) target.addEventListener('webOSVoice', onVoice);
 
 			return () => {
-				if (node) node.removeEventListener('webOSVoice', onVoice);
+				if (target) target.removeEventListener('webOSVoice', onVoice);
 			};
-		}, [onVoice]);
+		}, [getNode, onVoice]);
 
 		return (
-			<WithRefComponent {...rest} outermostRef={nodeRef} referrerName="VoiceControlDecorator" />
+			<Fragment ref={fragmentNodeRef}>
+				<Wrapped {...rest} ref={childRef} />
+			</Fragment>
 		);
 	};
 

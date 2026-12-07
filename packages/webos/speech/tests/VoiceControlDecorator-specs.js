@@ -20,10 +20,6 @@ describe('VoiceControlDecorator', () => {
 		);
 
 		const voice = screen.getByTestId('voice');
-		const marker = document.querySelector('[data-withref-referrer="VoiceControlDecorator"]');
-
-		expect(marker).toHaveStyle({display: 'none'});
-		expect(marker).toHaveAttribute('data-withref-target', voice.getAttribute('data-withref-id'));
 
 		dispatchVoice(voice);
 
