@@ -16,6 +16,9 @@ import {contains, matchSelector, getContainerRect, getRect, intersects, isStanda
 
 const containerAttribute = 'data-spotlight-id';
 const containerConfigs   = new Map();
+// Runtime navigation state. Kept out of the container config so mergeConfig, which only copies
+// keys defined on GlobalConfig, cannot drop it when the container is reconfigured.
+const containerPreviousTargets = new Map();
 const containerKey       = 'spotlightId';
 const disabledKey        = 'spotlightContainerDisabled';
 const containerPrefix    = 'container-';
@@ -69,7 +72,7 @@ let GlobalConfig = {
 	overflow: false,
 	partition: false, // use the container bounds for partitioning when leaving
 	positionTargetOnFocus: false, // @private - use the container for the position target when its descendants is focused
-	rememberSource: false,
+	rememberSource: false, // return to the element focus came from when navigating back
 	restrict: 'self-first', // 'self-first', 'self-only', 'none'
 	selector: '',           // can be a valid <extSelector> except "@" syntax.
 	selectorDisabled: false,
@@ -548,6 +551,7 @@ const addContainer = (...args) => {
  */
 const removeContainer = (containerId) => {
 	containerConfigs.delete(containerId);
+	containerPreviousTargets.delete(containerId);
 };
 
 /**
@@ -559,6 +563,7 @@ const removeContainer = (containerId) => {
  */
 const removeAllContainers = () => {
 	containerConfigs.clear();
+	containerPreviousTargets.clear();
 };
 
 /**
@@ -821,29 +826,55 @@ function getContainerFocusTarget (containerId, preferredEnterTo) {
 	}, null) || null;
 }
 
+/**
+ * Returns the element focus came from, when this container remembers it, for a move back in
+ * `direction` from `destination`. Returns nothing when that element is no longer in the container.
+ *
+ * @param {String} containerId Container ID
+ * @param {String} direction   Direction being navigated
+ * @param {Node}   destination Element focus is leaving
+ *
+ * @returns {Node}        Source element, when it is still in the container
+ * @memberof spotlight/container
+ * @private
+ */
 function getContainerPreviousTarget (containerId, direction, destination) {
 	const config = getContainerConfig(containerId);
+	const previous = containerPreviousTargets.get(containerId);
+	const containerNode = getContainerNode(containerId);
 
 	if (config &&
 		config.rememberSource &&
-		config.previous &&
-		config.previous.reverse === direction &&
-		config.previous.destination === destination
+		previous &&
+		previous.reverse === direction &&
+		previous.destination === destination &&
+		containerNode &&
+		containerNode.contains(previous.target)
 	) {
-		return config.previous.target;
+		return previous.target;
 	}
 }
 
+/**
+ * Records the element focus left when moving `direction` to `destination`.
+ * Ignored unless the container is configured with `rememberSource`.
+ *
+ * @param {String} containerId Container ID
+ * @param {String} direction   Direction focus moved
+ * @param {Node}   destination Element that received focus
+ * @param {Node}   target      Element focus left
+ *
+ * @memberof spotlight/container
+ * @private
+ */
 function setContainerPreviousTarget (containerId, direction, destination, target) {
 	const config = getContainerConfig(containerId);
 
-	if (config && config.rememberSource) {
-		configureContainer(containerId, {
-			previous: {
-				target,
-				destination,
-				reverse: reverseDirections[direction]
-			}
+	if (config && config.rememberSource && target) {
+		containerPreviousTargets.set(containerId, {
+			target,
+			destination,
+			reverse: reverseDirections[direction]
 		});
 	}
 }
@@ -900,6 +931,7 @@ function unmountContainer (containerId) {
 
 	if (config) {
 		config.active = false;
+		containerPreviousTargets.delete(containerId);
 		persistLastFocusedElement(containerId);
 
 		if (typeof config.defaultElement !== 'string') {
