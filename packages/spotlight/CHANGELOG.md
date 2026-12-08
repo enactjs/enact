@@ -2,6 +2,10 @@
 
 The following is a curated list of changes in the Enact spotlight module, newest changes on the top.
 
+## [5.4.5] - 2026-12-08
+
+No significant changes.
+
 ## [5.4.4] - 2026-05-22
 
 No significant changes.
