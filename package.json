@@ -7,11 +7,14 @@
     "packages/*"
   ],
   "scripts": {
+    "bootstrap": "npm run link-all",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
     "test-ss": "npm run test-ss --workspaces --if-present",
     "test-ui": "npm run test-ui --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",
+    "link-all": "npm link --workspaces",
+    "unlink-all": "npm unlink --global --workspaces",
     "validate-docs": "validate-docs --strict --standalone --path packages"
   },
   "license": "Apache-2.0",
