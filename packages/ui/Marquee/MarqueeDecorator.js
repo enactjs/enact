@@ -1261,7 +1261,7 @@ const MarqueeDecorator = hoc(defaultConfig, (config, Wrapped) => {
 	MemoizedMarqueeDecorator.displayName = 'ui:MarqueeDecorator';
 	MemoizedMarqueeDecorator.propTypes = MarqueeDecoratorComponent.propTypes;
 	// Sampler metadata reads this static. Runtime defaults still come from setDefaultProps.
-	MemoizedMarqueeDecorator.defaultProps = marqueeDefaultProps;
+	MemoizedMarqueeDecorator.defaultPropValues = marqueeDefaultProps;
 
 	return MemoizedMarqueeDecorator;
 });

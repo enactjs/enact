@@ -15,6 +15,18 @@ const
 
 const Controller = MarqueeController({marqueeOnFocus: true}, 'div');
 
+const overflowingClientRect = function () {
+	const isSpan = this && this.tagName === 'SPAN';
+	return {
+		width: isSpan ? 200 : 100,
+		height: 50,
+		top: 0,
+		left: 0,
+		bottom: 0,
+		right: isSpan ? 200 : 100
+	};
+};
+
 beforeEach(() => {
 	jest.useFakeTimers();
 	global.Element.prototype.getBoundingClientRect = jest.fn(() => {
@@ -445,99 +457,166 @@ describe('Marquee', () => {
 	});
 
 	test('should complete a disabled synchronized marquee without animating', () => {
-		render(
-			<Controller>
-				<Marquee marqueeDisabled marqueeOn="render" marqueeOnRenderDelay={0}>
-					{ltrText}
-				</Marquee>
-			</Controller>
-		);
+		const originalGetBoundingClientRect = global.Element.prototype.getBoundingClientRect;
+		global.Element.prototype.getBoundingClientRect = overflowingClientRect;
 
-		act(() => jest.advanceTimersByTime(10));
+		try {
+			render(
+				<Controller>
+					<Marquee marqueeDelay={0} marqueeOn="render" marqueeOnRenderDelay={0} marqueeResetDelay={0}>
+						{ltrText}
+					</Marquee>
+					<Marquee marqueeDisabled marqueeOn="focus">
+						{rtlText}
+					</Marquee>
+				</Controller>
+			);
 
-		const marquee = screen.getByText(ltrText).parentElement;
+			act(() => jest.advanceTimersByTime(50));
 
-		expect(marquee).not.toHaveClass('marquee');
+			const running = screen.getAllByText(ltrText).find(el => el.classList.contains('text'));
+			const disabled = screen.getByText(rtlText);
+
+			expect(running).toHaveClass('animate');
+			expect(disabled).not.toHaveClass('animate');
+			expect(disabled.parentElement).not.toHaveClass('marquee');
+
+			fireEvent.transitionEnd(running);
+			// Let the reset commit before the 40ms synchronized restart starts the next cycle.
+			act(() => jest.advanceTimersByTime(10));
+			act(() => jest.advanceTimersByTime(40));
+
+			const restarted = screen.getAllByText(ltrText).find(el => el.classList.contains('text'));
+
+			expect(restarted).toHaveClass('animate');
+			expect(screen.getByText(rtlText)).not.toHaveClass('animate');
+		} finally {
+			global.Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+		}
 	});
 
 	test('should restart a synchronized marquee when its content changes while a start is pending', () => {
-		const {rerender} = render(
-			<Controller>
-				<Marquee marqueeDelay={1000} marqueeOn="render" marqueeOnRenderDelay={0}>
-					{ltrText}
-				</Marquee>
-			</Controller>
-		);
+		const originalGetBoundingClientRect = global.Element.prototype.getBoundingClientRect;
+		global.Element.prototype.getBoundingClientRect = overflowingClientRect;
 
-		act(() => jest.advanceTimersByTime(1));
+		try {
+			const {rerender} = render(
+				<Controller>
+					<Marquee marqueeDelay={1000} marqueeOn="render" marqueeOnRenderDelay={0}>
+						{ltrText}
+					</Marquee>
+				</Controller>
+			);
 
-		rerender(
-			<Controller>
-				<Marquee marqueeDelay={1000} marqueeOn="render" marqueeOnRenderDelay={0}>
-					{rtlText}
-				</Marquee>
-			</Controller>
-		);
+			act(() => jest.advanceTimersByTime(1));
 
-		act(() => jest.advanceTimersByTime(50));
+			const pending = screen.getByText(ltrText);
+			expect(pending).not.toHaveClass('animate');
 
-		expect(screen.getByText(rtlText)).toBeInTheDocument();
+			rerender(
+				<Controller>
+					<Marquee marqueeDelay={1000} marqueeOn="render" marqueeOnRenderDelay={0}>
+						{rtlText}
+					</Marquee>
+				</Controller>
+			);
+
+			// Cancel runs at 30ms and the restart waits out the 40ms reset plus marqueeDelay.
+			// The original 1000ms start would already be animating in the gap before that.
+			act(() => jest.advanceTimersByTime(1040));
+
+			const cancelled = screen.getAllByText(rtlText).find(el => el.classList.contains('text'));
+			expect(cancelled).not.toHaveClass('animate');
+
+			act(() => jest.advanceTimersByTime(50));
+
+			const restarted = screen.getAllByText(rtlText).find(el => el.classList.contains('text'));
+			expect(restarted).toHaveClass('animate');
+		} finally {
+			global.Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+		}
 	});
 
 	test('should demote a focused marquee after it blurs', () => {
 		const originalGetBoundingClientRect = global.Element.prototype.getBoundingClientRect;
-		global.Element.prototype.getBoundingClientRect = jest.fn(function () {
-			const isSpan = this && this.tagName === 'SPAN';
-			return {
-				width: isSpan ? 200 : 100,
-				height: 50,
-				top: 0,
-				left: 0,
-				bottom: 0,
-				right: isSpan ? 200 : 100
-			};
-		});
-
-		const idleCallbacks = [];
 		const originalRequestIdleCallback = window.requestIdleCallback;
 		const originalCancelIdleCallback = window.cancelIdleCallback;
+		const idleCallbacks = [];
+
+		global.Element.prototype.getBoundingClientRect = overflowingClientRect;
 		window.requestIdleCallback = (callback) => {
 			idleCallbacks.push(callback);
 			return idleCallbacks.length;
 		};
 		window.cancelIdleCallback = jest.fn();
 
-		render(<Marquee marqueeDelay={0} marqueeOn="focus">{ltrText}</Marquee>);
-		const marquee = screen.getByText(ltrText);
+		const {unmount} = render(<Marquee marqueeDelay={0} marqueeOn="focus">{ltrText}</Marquee>);
 
-		fireEvent.focus(marquee);
-		act(() => jest.advanceTimersByTime(50));
-		fireEvent.blur(marquee.parentElement.parentElement);
-		act(() => {
-			idleCallbacks.forEach(callback => callback());
-		});
-		act(() => {
-			idleCallbacks.forEach(callback => callback());
-		});
+		try {
+			const marquee = screen.getByText(ltrText);
 
-		expect(marquee).toBeInTheDocument();
+			fireEvent.focus(marquee);
+			act(() => jest.advanceTimersByTime(50));
 
-		window.requestIdleCallback = originalRequestIdleCallback;
-		window.cancelIdleCallback = originalCancelIdleCallback || (() => {});
-		global.Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+			expect(marquee).toHaveClass('willAnimate');
+
+			fireEvent.blur(marquee.parentElement.parentElement);
+			act(() => {
+				idleCallbacks.forEach(callback => callback());
+			});
+
+			expect(marquee).not.toHaveClass('willAnimate');
+
+			// Unmount while the idle-callback mocks are still installed. Testing Library
+			// cleans up after the test, which is too late to stop the demote job.
+			unmount();
+		} finally {
+			global.Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+			if (typeof originalRequestIdleCallback === 'undefined') {
+				delete window.requestIdleCallback;
+			} else {
+				window.requestIdleCallback = originalRequestIdleCallback;
+			}
+			if (typeof originalCancelIdleCallback === 'undefined') {
+				delete window.cancelIdleCallback;
+			} else {
+				window.cancelIdleCallback = originalCancelIdleCallback;
+			}
+		}
 	});
 
 	test('should register with ResizeContext and unregister on unmount', () => {
 		const resizeRegistry = Registry.create();
+		let registration;
+		let handleResize;
+		const register = jest.fn((handler) => {
+			handleResize = jest.fn(handler);
+			registration = resizeRegistry.register(handleResize);
+			jest.spyOn(registration, 'unregister');
+			return registration;
+		});
+
 		const {unmount} = render(
-			<ResizeContext value={resizeRegistry.register}>
+			<ResizeContext value={register}>
 				<Marquee>{ltrText}</Marquee>
 			</ResizeContext>
 		);
 
+		expect(register).toHaveBeenCalledTimes(1);
+
+		act(() => {
+			resizeRegistry.notify();
+		});
+		expect(handleResize).toHaveBeenCalledTimes(1);
+
 		unmount();
 
-		expect(screen.queryByText(ltrText)).not.toBeInTheDocument();
+		expect(registration.unregister).toHaveBeenCalledTimes(1);
+
+		act(() => {
+			resizeRegistry.notify();
+		});
+		expect(handleResize).toHaveBeenCalledTimes(1);
 	});
 });
 
