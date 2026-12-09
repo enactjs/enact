@@ -32,16 +32,20 @@ const useResize = (props, config) => {
 	});
 
 	useEffect(() => {
-		const {resizeRegistry} = mutableRef.current;
-
-		if (resizeContextValue && typeof resizeContextValue === 'function') {
-			mutableRef.current.resizeRegistry = resizeContextValue(() => {});
+		if (typeof resizeContextValue !== 'function') {
+			return;
 		}
+
+		// Capture the registry created by this run so the cleanup removes exactly this registration
+		const state = mutableRef.current;
+		const resizeRegistry = resizeContextValue(() => {});
+		state.resizeRegistry = resizeRegistry;
 
 		return () => {
 			if (resizeRegistry) {
 				resizeRegistry.unregister();
 			}
+			state.resizeRegistry = null;
 		};
 	}, [resizeContextValue]);
 
