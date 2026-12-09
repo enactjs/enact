@@ -9,6 +9,7 @@ import {
 	getContainerFocusTarget,
 	getContainerLastFocusedElement,
 	getContainerNavigableElements,
+	getContainerPreviousTarget,
 	getContainersForNode,
 	getDeepSpottableDescendants,
 	getDefaultContainer,
@@ -27,6 +28,7 @@ import {
 	removeAllContainers,
 	rootContainerId,
 	setContainerLastFocusedElement,
+	setContainerPreviousTarget,
 	setDefaultContainer,
 	setLastContainer,
 	setLastContainerFromTarget
@@ -1303,6 +1305,107 @@ describe('container', () => {
 				}
 			)
 		);
+	});
+
+	describe('#setContainerPreviousTarget and #getContainerPreviousTarget', () => {
+		const rememberSource = container({
+			[containerAttribute]: 'c',
+			children: join(
+				spottable({id: 'source'}),
+				spottable({id: 'destination'}),
+				spottable({id: 'other'})
+			)
+		});
+
+		beforeEach(setupContainers);
+		afterEach(teardownContainers);
+
+		test('should return the source for the reverse direction and destination', testScenario(
+			rememberSource,
+			(root) => {
+				configureContainer('c', {rememberSource: true});
+				const source = root.querySelector('#source');
+				const destination = root.querySelector('#destination');
+
+				setContainerPreviousTarget('c', 'right', destination, source);
+
+				expect(getContainerConfig('c').previous).toBeUndefined();
+				expect(getContainerPreviousTarget('c', 'left', destination)).toBe(source);
+			}
+		));
+
+		test('should keep the previous target when the container is reconfigured', testScenario(
+			rememberSource,
+			(root) => {
+				configureContainer('c', {rememberSource: true});
+				const source = root.querySelector('#source');
+				const destination = root.querySelector('#destination');
+				setContainerPreviousTarget('c', 'right', destination, source);
+
+				configureContainer('c', {enterTo: 'last-focused'});
+
+				expect(getContainerConfig('c').enterTo).toBe('last-focused');
+				expect(getContainerConfig('c').rememberSource).toBe(true);
+				expect(getContainerConfig('c').previous).toBeUndefined();
+				expect(getContainerPreviousTarget('c', 'left', destination)).toBe(source);
+			}
+		));
+
+		test('should return nothing for another direction or destination', testScenario(
+			rememberSource,
+			(root) => {
+				configureContainer('c', {rememberSource: true});
+				const source = root.querySelector('#source');
+				const destination = root.querySelector('#destination');
+				const other = root.querySelector('#other');
+				setContainerPreviousTarget('c', 'right', destination, source);
+
+				expect(getContainerPreviousTarget('c', 'up', destination)).toBeUndefined();
+				expect(getContainerPreviousTarget('c', 'left', other)).toBeUndefined();
+			}
+		));
+
+		test('should not store a previous target when rememberSource is unset', testScenario(
+			rememberSource,
+			(root) => {
+				configureContainer('c', {});
+				const source = root.querySelector('#source');
+				const destination = root.querySelector('#destination');
+
+				setContainerPreviousTarget('c', 'right', destination, source);
+
+				expect(getContainerPreviousTarget('c', 'left', destination)).toBeUndefined();
+			}
+		));
+
+		test('should return nothing once the source is no longer in the container', testScenario(
+			rememberSource,
+			(root) => {
+				configureContainer('c', {rememberSource: true});
+				const source = root.querySelector('#source');
+				const destination = root.querySelector('#destination');
+				setContainerPreviousTarget('c', 'down', destination, source);
+
+				source.remove();
+
+				expect(getContainerPreviousTarget('c', 'up', destination)).toBeUndefined();
+			}
+		));
+
+		test('should drop the previous target when the container is removed', testScenario(
+			rememberSource,
+			(root) => {
+				configureContainer('c', {rememberSource: true});
+				const source = root.querySelector('#source');
+				const destination = root.querySelector('#destination');
+				setContainerPreviousTarget('c', 'right', destination, source);
+
+				removeContainer('c');
+				configureContainer('c', {rememberSource: true});
+
+				expect(getContainerPreviousTarget('c', 'left', destination)).toBeUndefined();
+			}
+		));
 	});
 });
 
