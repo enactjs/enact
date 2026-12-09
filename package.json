@@ -7,7 +7,8 @@
     "packages/*"
   ],
   "scripts": {
-    "bootstrap": "npm run link-all",
+    "bootstrap": "echo \"Already installed\"",
+    "bootstrap-link": "npm run link-all",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
     "test-ss": "npm run test-ss --workspaces --if-present",
