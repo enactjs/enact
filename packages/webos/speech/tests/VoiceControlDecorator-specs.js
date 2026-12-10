@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import {render, screen} from '@testing-library/react';
+import {Component, createRef} from 'react';
 
 import {VoiceControlDecorator} from '../VoiceControlDecorator';
 
@@ -20,6 +21,9 @@ describe('VoiceControlDecorator', () => {
 		);
 
 		const voice = screen.getByTestId('voice');
+
+		expect(document.querySelector('[data-withref-target]')).toBeNull();
+		expect(voice).not.toHaveAttribute('data-withref-id');
 
 		dispatchVoice(voice);
 
@@ -97,6 +101,69 @@ describe('VoiceControlDecorator', () => {
 		dispatchVoice(screen.getByTestId('target'));
 
 		expect(onVoice).toHaveBeenCalledTimes(1);
+	});
+
+	test('finds the voice target in a later root of a class component', () => {
+		const onVoice = jest.fn();
+		class Wrapped extends Component {
+			render () {
+				return (
+					<>
+						<header />
+						<button {...this.props} />
+					</>
+				);
+			}
+		}
+		const VoiceWrapped = VoiceControlDecorator(Wrapped);
+
+		render(<VoiceWrapped data-testid="target" data-webos-voice-intent="Select" onVoice={onVoice} />);
+		dispatchVoice(screen.getByTestId('target'));
+
+		expect(onVoice).toHaveBeenCalledTimes(1);
+	});
+
+	test('finds the voice target in a later root when the ref is not forwarded to it', () => {
+		const onVoice = jest.fn();
+		const Wrapped = ({ref, ...rest}) => (
+			<>
+				<header ref={ref} />
+				<button {...rest} />
+			</>
+		);
+		const VoiceWrapped = VoiceControlDecorator(Wrapped);
+
+		render(<VoiceWrapped data-testid="target" data-webos-voice-intent="Select" onVoice={onVoice} />);
+		dispatchVoice(screen.getByTestId('target'));
+
+		expect(onVoice).toHaveBeenCalledTimes(1);
+	});
+
+	test('ignores voice targets outside the wrapped component', () => {
+		const onVoice = jest.fn();
+		const Wrapped = () => <header />;
+		const VoiceWrapped = VoiceControlDecorator(Wrapped);
+
+		render(
+			<div>
+				<span data-testid="before" data-webos-voice-intent="Select" />
+				<VoiceWrapped onVoice={onVoice} />
+				<span data-testid="after" data-webos-voice-intent="Select" />
+			</div>
+		);
+		dispatchVoice(screen.getByTestId('before'));
+		dispatchVoice(screen.getByTestId('after'));
+
+		expect(onVoice).not.toHaveBeenCalled();
+	});
+
+	test('forwards the consumer ref to the wrapped node', () => {
+		const ref = createRef();
+		const VoiceDiv = VoiceControlDecorator('div');
+
+		render(<VoiceDiv data-testid="target" data-webos-voice-intent="Select" onVoice={jest.fn()} ref={ref} />);
+
+		expect(ref.current).toBe(screen.getByTestId('target'));
 	});
 
 	test('uses the updated callback and removes it on unmount', () => {
