@@ -189,6 +189,35 @@ describe('FloatingLayer Specs', () => {
 		});
 	});
 
+	describe('nested layers', () => {
+		// The layer's scrim, if shown, is rendered as the first child of the layer
+		const hasScrim = (testId) => screen.getByTestId(testId).firstChild.classList.contains('translucent');
+
+		const renderNestedLayers = (innerOpen) => (
+			<Root>
+				<FloatingLayerBase data-testid="outerLayer" open>
+					<div>
+						<FloatingLayerBase data-testid="innerLayer" open={innerOpen}><p>Inner</p></FloatingLayerBase>
+					</div>
+				</FloatingLayerBase>
+			</Root>
+		);
+
+		test('should only show the scrim of the inner layer when both are open on mount', () => {
+			render(renderNestedLayers(true));
+
+			expect(hasScrim('innerLayer')).toBe(true);
+			expect(hasScrim('outerLayer')).toBe(false);
+		});
+
+		test('should show the scrim of the outer layer when the inner layer closes', () => {
+			const {rerender} = render(renderNestedLayers(true));
+			rerender(renderNestedLayers(false));
+
+			expect(hasScrim('outerLayer')).toBe(true);
+		});
+	});
+
 	test('should keep the floating layer scrolled to its origin', () => {
 		render(
 			<Root>

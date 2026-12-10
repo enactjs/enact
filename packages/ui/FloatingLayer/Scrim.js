@@ -7,7 +7,7 @@ import css from './Scrim.module.less';
 const transparentClassName = css.scrim + ' enact-fit ' + css.transparent;
 const translucentClassName = css.scrim + ' enact-fit ' + css.translucent;
 
-// Stores references to any Scrim instances whose type is translucent to ensure that only the top-
+// Stores the `{show, hide}` handles of the mounted translucent scrims to ensure that only the top-
 // most Scrim is visible to avoid stacking scrims.
 const scrimStack = [];
 
@@ -81,9 +81,7 @@ function Scrim ({type = 'translucent', ...rest}) {
 	}));
 
 	// Only translucent scrims are stacked; any other type is always visible
-	if (type !== 'translucent' && !visible) {
-		setVisible(true);
-	}
+	const isVisible = visible || type !== 'translucent';
 
 	// Translucent scrims are added to the stack when they mount (hiding the previous top-most one)
 	// and removed when they unmount or stop being translucent (showing the next one)
@@ -95,7 +93,7 @@ function Scrim ({type = 'translucent', ...rest}) {
 		return () => removeTranslucentScrim(scrim);
 	}, [scrim, type]);
 
-	if (visible) {
+	if (isVisible) {
 		const className = type === 'transparent' ? transparentClassName : translucentClassName;
 
 		return (
