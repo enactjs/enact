@@ -2,6 +2,12 @@
 
 The following is a curated list of changes in the Enact ui module, newest changes on the top.
 
+## [unreleased]
+
+### Fixed
+
+- `ui/Resizable` to unregister from its resize container on unmount and when the container changes
+
 ## [5.7.0] - 2026-11-19
 
 ### Added
