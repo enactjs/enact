@@ -572,6 +572,7 @@ describe('useScroll', () => {
 		const realNow = performance.now;
 		let now;
 		let next;
+		let addedScrollEnd;
 
 		beforeEach(() => {
 			mockPlatform = {chrome: 120};
@@ -586,7 +587,9 @@ describe('useScroll', () => {
 			window.cancelAnimationFrame = () => {
 				next = null;
 			};
-			if (!('onscrollend' in window)) {
+			// Lets the hook listen for `scrollend` as browsers that support it do
+			addedScrollEnd = !('onscrollend' in window);
+			if (addedScrollEnd) {
 				window.onscrollend = null;
 			}
 		});
@@ -596,6 +599,9 @@ describe('useScroll', () => {
 			window.requestAnimationFrame = realRaf;
 			window.cancelAnimationFrame = realCancel;
 			jest.useRealTimers();
+			if (addedScrollEnd) {
+				delete window.onscrollend;
+			}
 		});
 
 		const bounds = {
