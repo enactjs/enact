@@ -29,7 +29,7 @@ global.ResizeObserver = class ResizeObserver {
 };
 
 // Import AFTER all mocks
-import {useScrollBase} from '../useScroll';
+import {constants, useScrollBase} from '../useScroll';
 
 // Helper function to create complete mock refs
 function createMockRefs () {
@@ -572,6 +572,7 @@ describe('useScroll', () => {
 		const realNow = performance.now;
 		let now;
 		let next;
+		let addedScrollEnd;
 
 		beforeEach(() => {
 			mockPlatform = {chrome: 120};
@@ -586,7 +587,9 @@ describe('useScroll', () => {
 			window.cancelAnimationFrame = () => {
 				next = null;
 			};
-			if (!('onscrollend' in window)) {
+			// Lets the hook listen for `scrollend` as browsers that support it do
+			addedScrollEnd = !('onscrollend' in window);
+			if (addedScrollEnd) {
 				window.onscrollend = null;
 			}
 		});
@@ -596,6 +599,9 @@ describe('useScroll', () => {
 			window.requestAnimationFrame = realRaf;
 			window.cancelAnimationFrame = realCancel;
 			jest.useRealTimers();
+			if (addedScrollEnd) {
+				delete window.onscrollend;
+			}
 		});
 
 		const bounds = {
@@ -921,6 +927,761 @@ describe('useScroll', () => {
 			});
 
 			expect(scrollToPosition).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('input and scroll handling', () => {
+		const realRaf = window.requestAnimationFrame;
+		const realCancel = window.cancelAnimationFrame;
+		const realNow = performance.now;
+		let frames;
+		let now;
+		let addedScrollEnd;
+
+		const bounds = {
+			clientWidth: 1000,
+			clientHeight: 1000,
+			scrollWidth: 3000,
+			scrollHeight: 3000,
+			maxTop: 2000,
+			maxLeft: 2000
+		};
+
+		beforeEach(() => {
+			jest.useFakeTimers();
+			mockPlatform = {chrome: 120};
+			mockRiScale = (val) => val;
+			frames = [];
+			now = 0;
+			performance.now = () => now;
+			window.requestAnimationFrame = (callback) => {
+				frames.push(callback);
+				return frames.length;
+			};
+			window.cancelAnimationFrame = () => {
+				frames = [];
+			};
+			// Lets the hook listen for `scrollend` as browsers that support it do
+			addedScrollEnd = !('onscrollend' in window);
+			if (addedScrollEnd) {
+				window.onscrollend = null;
+			}
+		});
+
+		afterEach(() => {
+			jest.runOnlyPendingTimers();
+			jest.useRealTimers();
+			performance.now = realNow;
+			window.requestAnimationFrame = realRaf;
+			window.cancelAnimationFrame = realCancel;
+			if (addedScrollEnd) {
+				delete window.onscrollend;
+			}
+		});
+
+		function renderScroll (extra = {}) {
+			const mocks = createMockRefs();
+			const content = mocks.scrollContentHandle.current;
+			content.getScrollBounds = jest.fn(() => bounds);
+			content.scrollToPosition = jest.fn();
+			content.setScrollPosition = jest.fn();
+			const assigned = {};
+			let handle = null;
+
+			const props = {
+				direction: 'vertical',
+				scrollMode: 'translate',
+				...mocks,
+				assignProperties: (name, properties) => {
+					assigned[name] = {...assigned[name], ...properties};
+				},
+				horizontalScrollbar: 'auto',
+				verticalScrollbar: 'auto',
+				setScrollContainerHandle: (value) => {
+					handle = value;
+				},
+				...extra
+			};
+			const {result, rerender, unmount} = renderHook((hookProps) => useScrollBase(hookProps), {initialProps: props});
+
+			return {
+				assigned,
+				content,
+				mocks,
+				props,
+				rerender,
+				result,
+				unmount,
+				get handle () {
+					return handle;
+				}
+			};
+		}
+
+		// Moves the clock past the animation and runs the queued frame so a translate scroll lands on its target
+		function finishAnimation (time = 5000) {
+			act(() => {
+				now = time;
+				const pending = frames;
+				frames = [];
+				pending.forEach((callback) => callback());
+			});
+		}
+
+		function emitScroll (node, top = 10, left = 0, type = 'scroll') {
+			const event = new Event(type);
+			Object.defineProperty(event, 'target', {value: {scrollLeft: left, scrollTop: top}});
+			fireEvent(node, event);
+		}
+
+		// The content node of a translate Scroller keeps its own scroll offsets
+		function giveScrollOffsets (node, top = 0) {
+			Object.defineProperty(node, 'scrollTop', {value: top, writable: true});
+			Object.defineProperty(node, 'scrollLeft', {value: 0, writable: true});
+		}
+
+		describe('wheel in translate mode', () => {
+			test('should scroll by the wheel delta and forward it', () => {
+				const onWheel = jest.fn();
+				const {content, mocks} = renderScroll({onWheel});
+				let notPrevented;
+
+				notPrevented = fireEvent.wheel(mocks.scrollContainerRef.current, {deltaY: 100});
+				finishAnimation();
+
+				expect(onWheel).toHaveBeenCalledWith(expect.objectContaining({delta: 150}));
+				expect(notPrevented).toBe(false);
+				expect(content.setScrollPosition).toHaveBeenLastCalledWith(0, 150);
+			});
+
+			test('should scroll horizontally when only horizontal scrolling is possible', () => {
+				const {content, mocks} = renderScroll({direction: 'horizontal'});
+
+				fireEvent.wheel(mocks.scrollContainerRef.current, {deltaY: 100});
+				finishAnimation();
+
+				expect(content.setScrollPosition).toHaveBeenLastCalledWith(150, 0);
+			});
+
+			test.each([
+				['lines', 1, 2, 117],
+				['pages', 2, 1, 200]
+			])('should convert a wheel delta in %s to pixels', (_, deltaMode, deltaY, expected) => {
+				const {content, mocks} = renderScroll();
+
+				fireEvent.wheel(mocks.scrollContainerRef.current, {deltaMode, deltaY});
+				finishAnimation();
+
+				expect(content.setScrollPosition).toHaveBeenLastCalledWith(0, expected);
+			});
+
+			test('should ignore the wheel while the content is dragged', () => {
+				const onWheel = jest.fn();
+				const {assigned, content, mocks} = renderScroll({onWheel});
+
+				act(() => {
+					assigned.scrollContentWrapperProps.onDragStart({type: 'onDragStart', x: 0, y: 0});
+				});
+				content.setScrollPosition.mockClear();
+
+				let notPrevented;
+				notPrevented = fireEvent.wheel(mocks.scrollContainerRef.current, {deltaY: 100});
+				finishAnimation();
+
+				expect(notPrevented).toBe(false);
+				expect(onWheel).not.toHaveBeenCalled();
+				expect(content.setScrollPosition).not.toHaveBeenCalled();
+			});
+
+			test('should bounce at the top edge and clear the bounce once the scroll stops', () => {
+				const applyOverscrollEffect = jest.fn();
+				const stop = jest.fn();
+				const {mocks} = renderScroll({applyOverscrollEffect, overscrollEffectOn: {wheel: true}, stop});
+
+				fireEvent.wheel(mocks.scrollContainerRef.current, {deltaY: -100});
+
+				expect(applyOverscrollEffect).toHaveBeenCalledWith('vertical', 'before', constants.overscrollTypeOnce, constants.overscrollDefaultRatio);
+
+				finishAnimation();
+
+				expect(stop).toHaveBeenCalled();
+				expect(applyOverscrollEffect).toHaveBeenLastCalledWith('vertical', 'before', constants.overscrollTypeNone, 0);
+			});
+		});
+
+		describe('page keys in translate mode', () => {
+			test('should scroll by a page on page down', () => {
+				const {content, mocks} = renderScroll();
+
+				fireEvent.keyDown(mocks.scrollContainerRef.current, {keyCode: 34});
+				finishAnimation();
+
+				expect(content.setScrollPosition).toHaveBeenLastCalledWith(0, 660);
+			});
+
+			test('should finish a page scroll within the minimum duration while the key is held', () => {
+				const {content, mocks} = renderScroll();
+
+				fireEvent.keyDown(mocks.scrollContainerRef.current, {keyCode: 34, repeat: true});
+				finishAnimation(constants.minAnimationDuration + 50);
+
+				expect(content.setScrollPosition).toHaveBeenLastCalledWith(0, 660);
+				expect(frames).toHaveLength(0);
+			});
+
+			test('should still be scrolling at the same time when the key is not held', () => {
+				const {content, mocks} = renderScroll();
+
+				fireEvent.keyDown(mocks.scrollContainerRef.current, {keyCode: 34});
+				finishAnimation(constants.minAnimationDuration + 50);
+
+				expect(content.setScrollPosition).not.toHaveBeenLastCalledWith(0, 660);
+				expect(frames).toHaveLength(1);
+			});
+
+			test('should forward the key instead of paging when `onKeyDown` is set', () => {
+				const onKeyDown = jest.fn();
+				const {content, mocks} = renderScroll({onKeyDown});
+
+				fireEvent.keyDown(mocks.scrollContainerRef.current, {keyCode: 34});
+				finishAnimation();
+
+				expect(onKeyDown).toHaveBeenCalled();
+				expect(content.setScrollPosition).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('drag and flick in translate mode', () => {
+			test('should follow the pointer while dragging and forward the drag events', () => {
+				const onDragStart = jest.fn();
+				const onDrag = jest.fn();
+				const {assigned, content} = renderScroll({onDrag, onDragStart});
+
+				act(() => {
+					assigned.scrollContentWrapperProps.onDragStart({type: 'onDragStart', x: 0, y: 500});
+					assigned.scrollContentWrapperProps.onDrag({type: 'onDrag', x: 0, y: 300});
+				});
+
+				expect(onDragStart).toHaveBeenCalled();
+				expect(onDrag).toHaveBeenCalled();
+				expect(content.setScrollPosition).toHaveBeenLastCalledWith(0, 200);
+			});
+
+			test('should keep scrolling toward the flick target after the drag ends', () => {
+				const onFlick = jest.fn();
+				const onDragEnd = jest.fn();
+				const {assigned, content} = renderScroll({onDragEnd, onFlick});
+				const wrapper = assigned.scrollContentWrapperProps;
+
+				act(() => {
+					wrapper.onDragStart({type: 'onDragStart', x: 0, y: 500});
+					wrapper.onDrag({type: 'onDrag', x: 0, y: 300});
+					wrapper.onFlick({direction: 'vertical', velocityX: 0, velocityY: -1});
+					wrapper.onDragEnd({type: 'onDragEnd'});
+				});
+				finishAnimation();
+
+				expect(onFlick).toHaveBeenCalled();
+				expect(onDragEnd).toHaveBeenCalled();
+				expect(content.setScrollPosition.mock.lastCall[1]).toBeGreaterThan(200);
+			});
+
+			test('should stay where the drag ended without a flick', () => {
+				const {assigned, content} = renderScroll();
+				const wrapper = assigned.scrollContentWrapperProps;
+
+				act(() => {
+					wrapper.onDragStart({type: 'onDragStart', x: 0, y: 500});
+					wrapper.onDrag({type: 'onDrag', x: 0, y: 300});
+					wrapper.onDragEnd({type: 'onDragEnd'});
+				});
+				finishAnimation();
+
+				expect(content.setScrollPosition).toHaveBeenLastCalledWith(0, 200);
+			});
+		});
+
+		describe('drag and flick in native mode', () => {
+			test('should scroll instantly while the content is dragged with a mouse', () => {
+				const {assigned, content} = renderScroll({scrollMode: 'native'});
+				const wrapper = assigned.scrollContentWrapperProps;
+
+				act(() => {
+					wrapper.onDragStart({x: 0, y: 500});
+					wrapper.onDrag({x: 0, y: 300});
+				});
+
+				expect(content.scrollToPosition).toHaveBeenLastCalledWith(0, 200, 'instant');
+			});
+
+			test('should scroll smoothly to the flick target after a mouse drag', () => {
+				const {assigned, content} = renderScroll({scrollMode: 'native'});
+				const wrapper = assigned.scrollContentWrapperProps;
+
+				act(() => {
+					wrapper.onDragStart({x: 0, y: 500});
+					wrapper.onFlick({direction: 'vertical', velocityX: 0, velocityY: -1});
+					wrapper.onDragEnd({});
+				});
+
+				const [x, y, behavior] = content.scrollToPosition.mock.lastCall;
+				expect([x, behavior]).toEqual([0, 'smooth']);
+				expect(y).toBeGreaterThan(0);
+			});
+
+			test('should leave touch scrolling to the browser and only apply the overscroll effect', () => {
+				const applyOverscrollEffect = jest.fn();
+				const {assigned, content} = renderScroll({applyOverscrollEffect, overscrollEffectOn: {drag: true}, scrollMode: 'native'});
+				const wrapper = assigned.scrollContentWrapperProps;
+
+				act(() => {
+					wrapper.onTouchStart();
+					wrapper.onDragStart({x: 0, y: 0});
+					wrapper.onDrag({x: 0, y: 500});
+				});
+
+				expect(content.scrollToPosition).not.toHaveBeenCalled();
+				// Dragged 500px past the top of a 1000px viewport, which is the full overscroll ratio
+				expect(applyOverscrollEffect).toHaveBeenCalledWith('vertical', 'before', constants.overscrollTypeHold, 1);
+
+				act(() => {
+					wrapper.onDragEnd({});
+				});
+
+				expect(applyOverscrollEffect).toHaveBeenLastCalledWith('vertical', 'before', constants.overscrollTypeNone, 0);
+			});
+
+			test('should bounce once at the edge when a touch flick goes past it', () => {
+				const applyOverscrollEffect = jest.fn();
+				const {assigned} = renderScroll({applyOverscrollEffect, overscrollEffectOn: {drag: true}, scrollMode: 'native'});
+				const wrapper = assigned.scrollContentWrapperProps;
+
+				act(() => {
+					wrapper.onTouchStart();
+					wrapper.onDragStart({x: 0, y: 0});
+					wrapper.onFlick({direction: 'vertical', velocityX: 0, velocityY: 1});
+					wrapper.onDragEnd({});
+				});
+
+				expect(applyOverscrollEffect).toHaveBeenCalledWith('vertical', 'before', constants.overscrollTypeOnce, expect.any(Number));
+			});
+
+			test('should stop scrolling on mouse down unless the handler prevents it', () => {
+				const onMouseDown = jest.fn();
+				const {content, mocks, rerender, props} = renderScroll({onMouseDown, scrollMode: 'native'});
+
+				fireEvent.mouseDown(mocks.scrollContainerRef.current);
+
+				expect(onMouseDown).toHaveBeenCalled();
+				expect(content.scrollToPosition).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), 'instant');
+
+				content.scrollToPosition.mockClear();
+				rerender({...props, onMouseDown: (ev) => ev.preventDefault()});
+
+				fireEvent.mouseDown(mocks.scrollContainerRef.current);
+
+				expect(content.scrollToPosition).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('wheel in native mode', () => {
+			test('should scroll by the wheel over a scrollbar', () => {
+				const {content, mocks} = renderScroll({scrollMode: 'native'});
+				const scrollbar = document.createElement('div');
+				const thumb = document.createElement('div');
+				scrollbar.appendChild(thumb);
+				mocks.scrollContainerRef.current.appendChild(scrollbar);
+				mocks.verticalScrollbarHandle.current.getContainerRef = () => scrollbar;
+
+				let notPrevented;
+				notPrevented = fireEvent.wheel(thumb, {deltaY: 100});
+
+				expect(notPrevented).toBe(false);
+				expect(content.scrollToPosition.mock.lastCall.slice(0, 3)).toEqual([0, 150, 'smooth']);
+			});
+
+			test('should bounce at the top when the wheel scrolls up past it', () => {
+				const applyOverscrollEffect = jest.fn();
+				const {content, mocks} = renderScroll({applyOverscrollEffect, overscrollEffectOn: {wheel: true}, scrollMode: 'native'});
+
+				fireEvent.wheel(mocks.scrollContainerRef.current, {deltaY: -100});
+
+				expect(applyOverscrollEffect).toHaveBeenCalledWith('vertical', 'before', constants.overscrollTypeOnce, constants.overscrollDefaultRatio);
+				expect(content.scrollToPosition).not.toHaveBeenCalled();
+			});
+
+			test('should scroll horizontally by the wheel over any child', () => {
+				const {content, mocks} = renderScroll({direction: 'horizontal', scrollMode: 'native'});
+
+				let notPrevented;
+				notPrevented = fireEvent.wheel(mocks.scrollContainerRef.current, {deltaY: 100});
+
+				expect(notPrevented).toBe(false);
+				expect(content.scrollToPosition.mock.lastCall.slice(0, 3)).toEqual([150, 0, 'smooth']);
+			});
+
+			test('should bounce at the left edge when the wheel scrolls horizontally past it', () => {
+				const applyOverscrollEffect = jest.fn();
+				const {mocks} = renderScroll({applyOverscrollEffect, direction: 'horizontal', overscrollEffectOn: {wheel: true}, scrollMode: 'native'});
+
+				fireEvent.wheel(mocks.scrollContainerRef.current, {deltaY: -100});
+
+				expect(applyOverscrollEffect).toHaveBeenCalledWith('horizontal', 'before', constants.overscrollTypeOnce, constants.overscrollDefaultRatio);
+			});
+
+			test('should leave the wheel to `onWheel` when it is set', () => {
+				const onWheel = jest.fn();
+				const {content, mocks} = renderScroll({direction: 'horizontal', onWheel, scrollMode: 'native'});
+
+				fireEvent.wheel(mocks.scrollContainerRef.current, {deltaY: 100});
+
+				expect(onWheel).toHaveBeenCalled();
+				expect(content.scrollToPosition).not.toHaveBeenCalled();
+			});
+
+			test('should prevent the wheel without scrolling when `noScrollByWheel`', () => {
+				const {content, mocks} = renderScroll({noScrollByWheel: true, scrollMode: 'native'});
+				let notPrevented;
+
+				notPrevented = fireEvent.wheel(mocks.scrollContainerRef.current, {deltaY: 100});
+
+				expect(notPrevented).toBe(false);
+				expect(content.scrollToPosition).not.toHaveBeenCalled();
+			});
+
+			test('should prevent the wheel and forward it when `snapToCenter`', () => {
+				const onWheel = jest.fn();
+				const {content, mocks} = renderScroll({onWheel, scrollMode: 'native', snapToCenter: true});
+				let notPrevented;
+
+				notPrevented = fireEvent.wheel(mocks.scrollContainerRef.current, {deltaY: 100});
+
+				expect(notPrevented).toBe(false);
+				expect(onWheel).toHaveBeenCalled();
+				expect(content.scrollToPosition).not.toHaveBeenCalled();
+			});
+
+			test('should prevent mouse down without stopping the scroll when `snapToCenter`', () => {
+				const {content, mocks} = renderScroll({scrollMode: 'native', snapToCenter: true});
+				let notPrevented;
+
+				notPrevented = fireEvent.mouseDown(mocks.scrollContainerRef.current);
+
+				expect(notPrevented).toBe(false);
+				expect(content.scrollToPosition).not.toHaveBeenCalled();
+			});
+		});
+
+		describe('scroll stop in native mode', () => {
+			test('should wait a grace period after scrollend before stopping a key scroll', () => {
+				const onScrollStop = jest.fn();
+				const {mocks} = renderScroll({onScrollStop, scrollMode: 'native'});
+				const node = mocks.scrollContentRef.current;
+
+				emitScroll(node, 10);
+				fireEvent.keyUp(mocks.scrollContainerRef.current, {keyCode: 40});
+				fireEvent(node, new Event('scrollend'));
+
+				expect(onScrollStop).not.toHaveBeenCalled();
+
+				act(() => {
+					jest.advanceTimersByTime(100);
+				});
+
+				expect(onScrollStop).toHaveBeenCalledTimes(1);
+			});
+
+			test('should wait for the next scrollend when scrolling resumes during the grace period', () => {
+				const onScrollStop = jest.fn();
+				const {mocks} = renderScroll({onScrollStop, scrollMode: 'native'});
+				const node = mocks.scrollContentRef.current;
+
+				emitScroll(node, 10);
+				fireEvent.keyUp(mocks.scrollContainerRef.current, {keyCode: 40});
+				fireEvent(node, new Event('scrollend'));
+				emitScroll(node, 20);
+				act(() => jest.advanceTimersByTime(constants.scrollStopWaiting + 100));
+
+				expect(onScrollStop).not.toHaveBeenCalled();
+
+				fireEvent(node, new Event('scrollend'));
+				act(() => jest.advanceTimersByTime(100));
+
+				expect(onScrollStop).toHaveBeenCalledTimes(1);
+			});
+
+			test.each([
+				['left', -2000, {left: true, right: false}],
+				['right', 0, {left: false, right: true}]
+			])('should report the %s edge as reached in RTL', (_, scrollLeft, expected) => {
+				const onScrollStop = jest.fn();
+				const {mocks} = renderScroll({direction: 'horizontal', onScrollStop, rtl: true, scrollMode: 'native'});
+				const node = mocks.scrollContentRef.current;
+
+				emitScroll(node, 0, scrollLeft);
+				emitScroll(node, 0, scrollLeft, 'scrollend');
+
+				expect(onScrollStop).toHaveBeenCalledWith(expect.objectContaining({
+					reachedEdgeInfo: expect.objectContaining(expected)
+				}));
+			});
+
+			test('should notify each scroll observer once until it is removed', () => {
+				const observer = jest.fn();
+				const {mocks, result} = renderScroll({scrollMode: 'native'});
+				const {addObserverOnScroll, removeObserverOnScroll} = result.current.scrollObserver;
+				const node = mocks.scrollContentRef.current;
+
+				addObserverOnScroll(observer);
+				addObserverOnScroll(observer);
+				emitScroll(node, 30);
+
+				expect(observer).toHaveBeenCalledTimes(1);
+				expect(observer).toHaveBeenCalledWith(expect.objectContaining({scrollTop: 30}));
+
+				removeObserverOnScroll(observer);
+				emitScroll(node, 40);
+
+				expect(observer).toHaveBeenCalledTimes(1);
+			});
+		});
+
+		describe('scrollTo', () => {
+			test.each([
+				['bottom-right', 2000, 2000],
+				['top-left', 0, 0]
+			])('should scroll to the %s corner with `align`', (align, x, y) => {
+				const {content, handle} = renderScroll({direction: 'both'});
+
+				act(() => {
+					handle.scrollTo({position: {x: 500, y: 500}, animate: false});
+					handle.scrollTo({align, animate: false});
+				});
+
+				expect(content.setScrollPosition).toHaveBeenLastCalledWith(x, y);
+			});
+
+			test('should keep the current position on an axis missing from `position`', () => {
+				const scrollTo = jest.fn();
+				const {content, handle} = renderScroll({direction: 'both', scrollTo});
+
+				act(() => {
+					handle.scrollTo({position: {x: 100, y: 100}, animate: false});
+					handle.scrollTo({position: {y: 50}, animate: false});
+				});
+
+				expect(content.setScrollPosition).toHaveBeenLastCalledWith(100, 50);
+				expect(scrollTo).toHaveBeenLastCalledWith({position: {y: 50}, animate: false});
+			});
+
+			test('should not move along an axis that cannot scroll', () => {
+				const {content, handle} = renderScroll({direction: 'vertical'});
+
+				act(() => {
+					handle.scrollTo({position: {x: 100, y: 50}, animate: false});
+				});
+
+				expect(content.setScrollPosition).toHaveBeenLastCalledWith(0, 50);
+			});
+
+			test('should scroll to the position of an item `index`', () => {
+				const {content, handle} = renderScroll();
+				content.getItemPosition = jest.fn(() => ({left: 0, top: 700}));
+
+				act(() => {
+					handle.scrollTo({index: 3, stickTo: 'start', offset: 10, animate: false});
+				});
+
+				expect(content.getItemPosition.mock.lastCall.slice(0, 3)).toEqual([3, 'start', 10]);
+				expect(content.setScrollPosition).toHaveBeenLastCalledWith(0, 700);
+			});
+
+			test('should keep the scroll position inside the bounds when the content shrinks', () => {
+				const {content, handle, props, rerender} = renderScroll({direction: 'both'});
+
+				act(() => {
+					handle.scrollTo({position: {x: 2000, y: 2000}, animate: false});
+				});
+
+				content.getScrollBounds.mockReturnValue({...bounds, scrollWidth: 1500, scrollHeight: 1500, maxLeft: 500, maxTop: 500});
+				rerender({...props});
+
+				expect(handle.scrollLeft).toBe(500);
+				expect(handle.scrollTop).toBe(500);
+			});
+		});
+
+		describe('resize', () => {
+			test.each([
+				['translate', (content) => expect(content.setScrollPosition).toHaveBeenLastCalledWith(0, 0)],
+				['native', (content) => expect(content.scrollToPosition).toHaveBeenLastCalledWith(0, 0, 'instant')]
+			])('should reset the scroll position in %s mode when `handleResizeWindow` asks for it', (scrollMode, check) => {
+				const {content, handle} = renderScroll({handleResizeWindow: () => true, scrollMode});
+
+				act(() => {
+					handle.scrollTo({position: {y: 300}, animate: false});
+				});
+				fireEvent(window, new Event('resize'));
+				act(() => jest.runOnlyPendingTimers());
+
+				check(content);
+				expect(content.calculateMetrics).toHaveBeenCalled();
+			});
+
+			test('should recalculate the metrics when a child invalidates the bounds', () => {
+				const {assigned, content} = renderScroll();
+				content.calculateMetrics.mockClear();
+
+				act(() => {
+					assigned.resizeContextProps.value(jest.fn()).notify({action: 'invalidateBounds'});
+				});
+
+				expect(content.calculateMetrics).toHaveBeenCalled();
+			});
+		});
+
+		describe('translate content', () => {
+			test('should restore the content position when the browser scrolls it to show a focused element', () => {
+				const {assigned, handle, mocks} = renderScroll();
+				giveScrollOffsets(mocks.scrollContentRef.current);
+
+				act(() => {
+					handle.scrollTo({position: {y: 300}, animate: false});
+				});
+				mocks.scrollContentRef.current.scrollTop = 0;
+				assigned.scrollContentProps.onScroll();
+
+				expect(mocks.scrollContentRef.current.scrollTop).toBe(300);
+			});
+
+			test('should not restore the content position while it is dragged', () => {
+				const {assigned, mocks} = renderScroll();
+				giveScrollOffsets(mocks.scrollContentRef.current, 40);
+
+				act(() => {
+					assigned.scrollContentWrapperProps.onDragStart({type: 'onDragStart', x: 0, y: 0});
+				});
+				assigned.scrollContentProps.onScroll();
+
+				expect(mocks.scrollContentRef.current.scrollTop).toBe(40);
+			});
+
+			test('should let the theme add and remove its own listeners', () => {
+				const addEventListeners = jest.fn();
+				const removeEventListeners = jest.fn();
+				const {mocks, unmount} = renderScroll({addEventListeners, removeEventListeners});
+
+				unmount();
+
+				expect(addEventListeners).toHaveBeenCalledWith(mocks.scrollContentRef);
+				expect(removeEventListeners).toHaveBeenCalledWith(mocks.scrollContentRef);
+			});
+		});
+
+		describe('horizontal and RTL input', () => {
+			test('should scroll toward the end when dragging right in RTL', () => {
+				const {assigned, content} = renderScroll({direction: 'horizontal', rtl: true});
+				const wrapper = assigned.scrollContentWrapperProps;
+
+				act(() => {
+					wrapper.onDragStart({type: 'onDragStart', x: 300, y: 0});
+					wrapper.onDrag({type: 'onDrag', x: 500, y: 0});
+				});
+
+				expect(content.setScrollPosition).toHaveBeenLastCalledWith(200, 0);
+			});
+
+			test('should keep scrolling horizontally after a horizontal flick', () => {
+				const {assigned, content} = renderScroll({direction: 'horizontal'});
+				const wrapper = assigned.scrollContentWrapperProps;
+
+				act(() => {
+					wrapper.onDragStart({type: 'onDragStart', x: 500, y: 0});
+					wrapper.onFlick({direction: 'horizontal', velocityX: -1, velocityY: 0});
+					wrapper.onDragEnd({type: 'onDragEnd'});
+				});
+				finishAnimation();
+
+				const [x, y] = content.setScrollPosition.mock.lastCall;
+				expect(x).toBeGreaterThan(0);
+				expect(y).toBe(0);
+			});
+
+			test('should follow a horizontal mouse drag in native mode', () => {
+				const {assigned, content} = renderScroll({direction: 'horizontal', scrollMode: 'native'});
+				const wrapper = assigned.scrollContentWrapperProps;
+
+				act(() => {
+					wrapper.onDragStart({x: 500, y: 0});
+					wrapper.onDrag({x: 300, y: 0});
+				});
+
+				expect(content.scrollToPosition).toHaveBeenLastCalledWith(200, 0, 'instant');
+			});
+		});
+
+		describe('overscroll while dragging', () => {
+			test('should stretch the overscroll while dragging past the top and release it on drag end', () => {
+				const applyOverscrollEffect = jest.fn();
+				const {assigned} = renderScroll({applyOverscrollEffect, overscrollEffectOn: {drag: true}});
+				const wrapper = assigned.scrollContentWrapperProps;
+
+				act(() => {
+					wrapper.onDragStart({type: 'onDragStart', x: 0, y: 0});
+					wrapper.onDrag({type: 'onDrag', x: 0, y: 250});
+				});
+
+				// Dragged 250px past the top of a 1000px viewport
+				expect(applyOverscrollEffect).toHaveBeenLastCalledWith('vertical', 'before', constants.overscrollTypeHold, 0.5);
+
+				act(() => {
+					wrapper.onDragEnd({type: 'onDragEnd'});
+				});
+
+				expect(applyOverscrollEffect).toHaveBeenLastCalledWith('vertical', 'before', constants.overscrollTypeNone, 0);
+			});
+
+			test('should stretch the overscroll at the bottom on a touch drag past the end', () => {
+				const applyOverscrollEffect = jest.fn();
+				const {assigned} = renderScroll({applyOverscrollEffect, direction: 'both', overscrollEffectOn: {drag: true}, scrollMode: 'native'});
+				const wrapper = assigned.scrollContentWrapperProps;
+
+				act(() => {
+					wrapper.onTouchStart();
+					wrapper.onDragStart({x: 0, y: 0});
+					wrapper.onDrag({x: 0, y: -2250});
+				});
+
+				// Dragged 250px past the bottom of a 1000px viewport
+				expect(applyOverscrollEffect).toHaveBeenCalledWith('vertical', 'after', constants.overscrollTypeHold, 0.5);
+			});
+
+			test('should bounce when a native wheel scroll over the content reaches the bottom', () => {
+				const applyOverscrollEffect = jest.fn();
+				const {mocks} = renderScroll({applyOverscrollEffect, overscrollEffectOn: {wheel: true}, scrollMode: 'native'});
+				const node = mocks.scrollContentRef.current;
+				const child = document.createElement('div');
+				node.appendChild(child);
+				mocks.scrollContainerRef.current.appendChild(node);
+
+				emitScroll(node, 1000);
+				// The browser scrolls the content itself, so the wheel only arms the bounce
+				fireEvent.wheel(child, {deltaY: 100});
+
+				expect(applyOverscrollEffect).not.toHaveBeenCalled();
+
+				emitScroll(node, 2000);
+
+				expect(applyOverscrollEffect).toHaveBeenCalledWith('vertical', 'after', constants.overscrollTypeOnce, constants.overscrollDefaultRatio);
+			});
+		});
+
+		test('should defer a scrollTo requested while mounting until the bounds are known', () => {
+			const {content} = renderScroll({
+				cbScrollTo: (scrollTo) => scrollTo({position: {y: 300}, animate: false})
+			});
+
+			expect(content.setScrollPosition).toHaveBeenLastCalledWith(0, 300);
 		});
 	});
 });
