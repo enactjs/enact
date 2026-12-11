@@ -281,14 +281,17 @@ describe('ScrollBasic', () => {
 
 		test('should measure the RTL position from the end on Chrome before 85', () => {
 			mockPlatform.chrome = 84;
-			const instance = new ScrollerBasic({scrollContentRef, direction: 'horizontal', rtl: true});
-			instance.scrollBounds.maxLeft = 500;
 
-			instance.setScrollPosition(100, 0);
+			try {
+				const instance = new ScrollerBasic({scrollContentRef, direction: 'horizontal', rtl: true});
+				instance.scrollBounds.maxLeft = 500;
 
-			expect(scrollContentRef.current.scrollLeft).toBe(400);
+				instance.setScrollPosition(100, 0);
 
-			delete mockPlatform.chrome;
+				expect(scrollContentRef.current.scrollLeft).toBe(400);
+			} finally {
+				delete mockPlatform.chrome;
+			}
 		});
 	});
 
@@ -348,5 +351,4 @@ describe('ScrollBasic', () => {
 
 		expect(screen.getByTestId('scroller')).toHaveStyle({overflowX, overflowY});
 	});
-
 });

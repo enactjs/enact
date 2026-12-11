@@ -930,6 +930,7 @@ describe('useScroll', () => {
 		const realNow = performance.now;
 		let frames;
 		let now;
+		let addedScrollEnd;
 
 		const bounds = {
 			clientWidth: 1000,
@@ -954,7 +955,9 @@ describe('useScroll', () => {
 			window.cancelAnimationFrame = () => {
 				frames = [];
 			};
-			if (!('onscrollend' in window)) {
+			// Lets the hook listen for `scrollend` as browsers that support it do
+			addedScrollEnd = !('onscrollend' in window);
+			if (addedScrollEnd) {
 				window.onscrollend = null;
 			}
 		});
@@ -965,6 +968,9 @@ describe('useScroll', () => {
 			performance.now = realNow;
 			window.requestAnimationFrame = realRaf;
 			window.cancelAnimationFrame = realCancel;
+			if (addedScrollEnd) {
+				delete window.onscrollend;
+			}
 		});
 
 		function renderScroll (extra = {}) {
