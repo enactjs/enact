@@ -1,4 +1,6 @@
 import '@testing-library/jest-dom';
+import {render, screen} from '@testing-library/react';
+import {createRef} from 'react';
 
 const mockPlatform = {};
 
@@ -248,5 +250,105 @@ describe('ScrollBasic', () => {
 				expect(node.scrollBy).toHaveBeenCalledTimes(2);
 			}
 		);
+	});
+
+	describe('setScrollPosition', () => {
+		test('should only move the content vertically when `direction` is vertical', () => {
+			const instance = new ScrollerBasic({scrollContentRef, direction: 'vertical'});
+
+			instance.setScrollPosition(100, 200);
+
+			expect(scrollContentRef.current.scrollTop).toBe(200);
+			expect(scrollContentRef.current.scrollLeft).toBe(0);
+		});
+
+		test('should only move the content horizontally when `direction` is horizontal', () => {
+			const instance = new ScrollerBasic({scrollContentRef, direction: 'horizontal'});
+
+			instance.setScrollPosition(100, 200);
+
+			expect(scrollContentRef.current.scrollLeft).toBe(100);
+			expect(scrollContentRef.current.scrollTop).toBe(0);
+		});
+
+		test('should mirror the horizontal position in RTL', () => {
+			const instance = new ScrollerBasic({scrollContentRef, direction: 'horizontal', rtl: true});
+
+			instance.setScrollPosition(100, 0);
+
+			expect(scrollContentRef.current.scrollLeft).toBe(-100);
+		});
+
+		test('should measure the RTL position from the end on Chrome before 85', () => {
+			mockPlatform.chrome = 84;
+
+			try {
+				const instance = new ScrollerBasic({scrollContentRef, direction: 'horizontal', rtl: true});
+				instance.scrollBounds.maxLeft = 500;
+
+				instance.setScrollPosition(100, 0);
+
+				expect(scrollContentRef.current.scrollLeft).toBe(400);
+			} finally {
+				delete mockPlatform.chrome;
+			}
+		});
+	});
+
+	describe('getNodePosition', () => {
+		const node = {
+			getBoundingClientRect: () => ({left: 110, top: 220, width: 50, height: 60})
+		};
+
+		beforeEach(() => {
+			Object.assign(scrollContentRef.current, {
+				getBoundingClientRect: () => ({left: 10, top: 20}),
+				scrollLeft: 30,
+				scrollTop: 40
+			});
+		});
+
+		test('should return the position of a node within the scrolled content', () => {
+			const instance = new ScrollerBasic({scrollContentRef, direction: 'both'});
+
+			expect(instance.getNodePosition(node)).toEqual({left: 130, top: 240, width: 50, height: 60});
+		});
+
+		test('should not report a position along an axis that does not scroll', () => {
+			const instance = new ScrollerBasic({scrollContentRef, direction: 'vertical'});
+
+			expect(instance.getNodePosition(node)).toEqual({left: null, top: 240, width: 50, height: 60});
+		});
+	});
+
+	describe('syncClientSize', () => {
+		test('should recalculate the bounds only when the client size changed', () => {
+			Object.assign(scrollContentRef.current, {clientWidth: 100, clientHeight: 100, scrollWidth: 300, scrollHeight: 300});
+			const instance = new ScrollerBasic({scrollContentRef, direction: 'both'});
+			instance.calculateMetrics();
+
+			expect(instance.syncClientSize()).toBe(false);
+
+			scrollContentRef.current.clientHeight = 200;
+
+			expect(instance.syncClientSize()).toBe(true);
+			expect(instance.getScrollBounds()).toEqual(expect.objectContaining({clientHeight: 200, maxTop: 100}));
+		});
+
+		test('should not sync without a content node', () => {
+			const instance = new ScrollerBasic({scrollContentRef: {current: null}, direction: 'both'});
+
+			expect(instance.syncClientSize()).toBe(false);
+		});
+	});
+
+	test.each([
+		['vertical', 'hidden', 'auto'],
+		['horizontal', 'auto', 'hidden'],
+		['both', 'auto', 'auto']
+	])('should only allow overflow along its %s direction', (direction, overflowX, overflowY) => {
+		render(<ScrollerBasic data-testid="scroller" direction={direction} scrollContentRef={createRef()} />);
+
+		expect(screen.getByTestId('scroller')).toHaveStyle({overflowX, overflowY});
 	});
 });
