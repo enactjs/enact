@@ -1496,7 +1496,9 @@ describe('useScroll', () => {
 				expect(content.setScrollPosition).toHaveBeenLastCalledWith(0, 700);
 			});
 
-			test('should keep the scroll position inside the bounds when the content shrinks', () => {
+			// The content moves itself when it shrinks (the browser clamps the scroll position of a Scroller and
+			// VirtualList scrolls to its new end), so useScroll only clamps the position it keeps track of
+			test('should clamp the tracked scroll position to the new bounds when the content shrinks', () => {
 				const {content, handle, props, rerender} = renderScroll({direction: 'both'});
 
 				act(() => {
@@ -1508,6 +1510,13 @@ describe('useScroll', () => {
 
 				expect(handle.scrollLeft).toBe(500);
 				expect(handle.scrollTop).toBe(500);
+
+				// The next scroll continues from the clamped position
+				act(() => {
+					handle.scrollTo({position: {y: 100}, animate: false});
+				});
+
+				expect(content.setScrollPosition).toHaveBeenLastCalledWith(500, 100);
 			});
 		});
 
@@ -1677,10 +1686,16 @@ describe('useScroll', () => {
 		});
 
 		test('should defer a scrollTo requested while mounting until the bounds are known', () => {
+			const callbackReturned = jest.fn();
 			const {content} = renderScroll({
-				cbScrollTo: (scrollTo) => scrollTo({position: {y: 300}, animate: false})
+				cbScrollTo: (scrollTo) => {
+					scrollTo({position: {y: 300}, animate: false});
+					callbackReturned();
+				}
 			});
 
+			// The content is not moved from inside the callback, only once the bounds are known
+			expect(content.setScrollPosition.mock.invocationCallOrder[0]).toBeGreaterThan(callbackReturned.mock.invocationCallOrder[0]);
 			expect(content.setScrollPosition).toHaveBeenLastCalledWith(0, 300);
 		});
 	});
