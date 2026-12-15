@@ -859,10 +859,10 @@ function getContainerPreviousTarget (containerId, direction, destination) {
  * Records the element focus left when moving `direction` to `destination`.
  * Ignored unless the container is configured with `rememberSource`.
  *
- * @param {String} containerId Container ID
- * @param {String} direction   Direction focus moved
- * @param {Node}   destination Element that received focus
- * @param {Node}   target      Element focus left
+ * @param {String}     containerId Container ID
+ * @param {String}     direction   Direction focus moved
+ * @param {Node}       destination Element that received focus
+ * @param {Node|String} target     Element focus left, or the id of a container that had focus
  *
  * @memberof spotlight/container
  * @private
@@ -871,11 +871,17 @@ function setContainerPreviousTarget (containerId, direction, destination, target
 	const config = getContainerConfig(containerId);
 
 	if (config && config.rememberSource && target) {
-		containerPreviousTargets.set(containerId, {
-			target,
-			destination,
-			reverse: reverseDirections[direction]
-		});
+		// spotNextFromPoint can pass a container id when a child container has enterTo set.
+		// contains() only accepts a Node, so resolve the id before saving.
+		const node = typeof target === 'string' ? getContainerNode(target) : target;
+
+		if (node) {
+			containerPreviousTargets.set(containerId, {
+				target: node,
+				destination,
+				reverse: reverseDirections[direction]
+			});
+		}
 	}
 }
 

@@ -1392,6 +1392,25 @@ describe('container', () => {
 			}
 		));
 
+		test('should resolve a container id saved as the source', testScenario(
+			container({
+				[containerAttribute]: 'c',
+				children: join(
+					container({[containerAttribute]: 'child'}),
+					spottable({id: 'destination'})
+				)
+			}),
+			(root) => {
+				configureContainer('c', {rememberSource: true});
+				const child = root.querySelector(`[${containerAttribute}="child"]`);
+				const destination = root.querySelector('#destination');
+
+				setContainerPreviousTarget('c', 'right', destination, 'child');
+
+				expect(getContainerPreviousTarget('c', 'left', destination)).toBe(child);
+			}
+		));
+
 		test('should drop the previous target when the container is removed', testScenario(
 			rememberSource,
 			(root) => {
