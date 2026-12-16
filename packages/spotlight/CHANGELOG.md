@@ -7,6 +7,9 @@ The following is a curated list of changes in the Enact spotlight module, newest
 ### Fixed
 
 - `spotlight` container option `rememberSource` to return focus to the element it came from
+## [5.7.1] - 2026-12-16
+
+No significant changes.
 
 ## [5.7.0] - 2026-11-19
 
