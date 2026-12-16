@@ -279,7 +279,7 @@ describe('Spotlight', () => {
 		});
 	});
 
-	describe('#keydown', () => {
+	describe('#key', () => {
 		beforeEach(() => {
 			setupContainers();
 			Spotlight.initialize();
