@@ -15,7 +15,7 @@
     "test-ui": "npm run test-ui --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",
     "link-all": "npm link --workspaces",
-    "unlink-all": "npm query '.workspace' --json | jq -r '.[].name' | xargs npm unlink -g",
+    "unlink-all": "npm uninstall --global @enact/core @enact/i18n @enact/spotlight @enact/ui @enact/webos enact-sampler",
     "validate-docs": "validate-docs --strict --standalone --path packages"
   },
   "license": "Apache-2.0",
