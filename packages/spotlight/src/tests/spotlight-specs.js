@@ -377,7 +377,7 @@ describe('Spotlight', () => {
 		));
 	});
 
-	describe('#mouse', () => {
+	describe('#pointer', () => {
 		beforeEach(() => {
 			setupContainers();
 			Spotlight.initialize();
