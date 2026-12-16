@@ -12,12 +12,19 @@ import {
 	container,
 	join,
 	node,
+	someNodes,
 	someSpottables,
 	spottable,
 	testScenario
 } from './utils';
 
 const nonSpottable = () => node({className: 'other'});
+const navigationNodes = (index) => spottable({id: `navigation-${index}`, tabIndex: -1});
+
+const KEY_CODES = {
+	UP: 38,
+	DOWN: 40
+}
 
 const scenarios = {
 	complexTree: join(
@@ -37,6 +44,11 @@ const scenarios = {
 					)
 				})
 			)})
+		)})
+	),
+	navigationTree: join(
+		container({[containerAttribute]: 'main-container', children: join(
+			someNodes(navigationNodes, 5)
 		)})
 	)
 };
@@ -63,6 +75,33 @@ const mockFocus = (n) => {
 
 	return fn;
 };
+
+const dispatch = (type, keyCode = KEY_CODES.DOWN) => {
+	const keyboardEvent = new window.KeyboardEvent(type, {keyCode, cancelable: true});
+	window.dispatchEvent(keyboardEvent);
+
+	return keyboardEvent;
+};
+
+const setRect = (el, top, left = 0) => {
+	el.getBoundingClientRect = () => ({
+		top,
+		left,
+		width: 10,
+		height: 10,
+		right: left + 10,
+		bottom: top + 10
+	});
+};
+
+const navigationScenario = (callback) => testScenario(
+	scenarios.navigationTree,
+	(root) => {
+		configureContainer('main-container');
+		root.querySelectorAll('.spottable').forEach((el, index) => setRect(el, index * 20));
+		callback(root);
+	}
+);
 
 describe('Spotlight', () => {
 	describe('#focus', () => {
@@ -238,5 +277,154 @@ describe('Spotlight', () => {
 			expect(window.removeEventListener).toHaveBeenCalledWith('mouseover', expect.any(Function));
 			expect(window.removeEventListener).toHaveBeenCalledWith('mousemove', expect.any(Function));
 		});
+	});
+
+	describe('#keydown', () => {
+		beforeEach(() => {
+			setupContainers();
+			Spotlight.initialize();
+		});
+
+		afterEach(() => {
+			Spotlight.terminate();
+			Spotlight.resume();
+			teardownContainers();
+		});
+
+		test('should reset accelerator on directional keyup', navigationScenario(
+			(root) => {
+				const first = root.querySelector('#navigation-0');
+				const second = root.querySelector('#navigation-1');
+				const third = root.querySelector('#navigation-2');
+
+				first.focus();
+
+				dispatch('keydown');
+				dispatch('keydown');
+				expect(Spotlight.getCurrent()).toBe(second);
+				dispatch('keyup');
+
+				dispatch('keydown');
+				expect(Spotlight.getCurrent()).toBe(third);
+				dispatch('keyup');
+			}
+		));
+
+		test('should not reset accelerator on non-navigation keyup', navigationScenario(
+			(root) => {
+				const first = root.querySelector('#navigation-0');
+				const second = root.querySelector('#navigation-1');
+
+				first.focus();
+
+				dispatch('keydown');
+				expect(Spotlight.getCurrent()).toBe(second);
+				dispatch('keyup', 65); // not a direction or enter key: 'A'
+
+				dispatch('keydown');
+				expect(Spotlight.getCurrent()).toBe(second);
+				dispatch('keyup');
+			}
+		));
+
+		test('should move focus to the last item on continuous directional keydown without keyup', navigationScenario(
+			(root) => {
+				jest.useFakeTimers();
+
+				const first = root.querySelector('#navigation-0');
+				const last = root.querySelector('#navigation-4');
+
+				first.focus();
+
+				for (let i = 0; i < 10; i++) {
+					jest.advanceTimersByTime(250);
+					const keyDown = dispatch('keydown')
+					expect(keyDown.defaultPrevented).toBe(true);
+				}
+
+				expect(Spotlight.getCurrent()).toBe(last);
+				dispatch('keyup');
+				jest.useRealTimers();
+			}
+		));
+
+		test('should stop key navigation when pointer moves during key hold until keyup', navigationScenario(
+			(root) => {
+				const first = root.querySelector('#navigation-0');
+				const second = root.querySelector('#navigation-1');
+
+				first.focus();
+
+				dispatch('keydown');
+				expect(Spotlight.getCurrent()).toBe(second);
+
+				second.dispatchEvent(new window.MouseEvent('mousemove', {
+					clientX: 10,
+					clientY: 10,
+					bubbles: true
+				}));
+
+				const blockedKeyDown = dispatch('keydown', KEY_CODES.UP);
+				expect(blockedKeyDown.defaultPrevented).toBe(true);
+				expect(Spotlight.getCurrent()).toBe(second);
+
+				dispatch('keyup', KEY_CODES.UP);
+				dispatch('keydown', KEY_CODES.UP);
+				expect(Spotlight.getCurrent()).toBe(first);
+
+				dispatch('keyup', KEY_CODES.UP);
+			}
+		));
+	});
+
+	describe('#mouse', () => {
+		beforeEach(() => {
+			setupContainers();
+			Spotlight.initialize();
+			Spotlight.setPointerMode(true);
+		});
+
+		afterEach(() => {
+			Spotlight.terminate();
+			Spotlight.resume();
+			teardownContainers();
+		});
+
+		test('should focus spottable element on mouseover in pointer mode', navigationScenario(
+			(root) => {
+				const first = root.querySelector('#navigation-0');
+				const second = root.querySelector('#navigation-1');
+
+				first.focus();
+
+				const event = new window.MouseEvent('mouseover', {
+					clientX: 15,
+					clientY: 15,
+					bubbles: true,
+					cancelable: true
+				});
+				second.dispatchEvent(event);
+
+				expect(Spotlight.getCurrent()).toBe(second);
+				expect(event.defaultPrevented).toBe(false);
+			}
+		));
+
+		test('should blur current item when pointer moves outside focusable items', navigationScenario(
+			(root) => {
+				const first = root.querySelector('#navigation-0');
+				first.focus();
+				expect(Spotlight.getCurrent()).toBe(first);
+
+				root.dispatchEvent(new window.MouseEvent('mousemove', {
+					clientX: 30,
+					clientY: 30,
+					bubbles: true
+				}));
+
+				expect(Spotlight.getCurrent()).toBeUndefined();
+				expect(Spotlight.getPointerMode()).toBe(true);
+			}
+		));
 	});
 });
