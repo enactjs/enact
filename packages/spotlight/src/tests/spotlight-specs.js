@@ -161,6 +161,43 @@ describe('Spotlight', () => {
 				expect(actual).toBe(false);
 			}
 		));
+
+		test('should return to the element focus came from when rememberSource is set', testScenario(
+			container({
+				[containerAttribute]: 'columns',
+				children: join(
+					spottable({id: 'a', tabindex: 0}),
+					spottable({id: 'b', tabindex: 0}),
+					spottable({id: 'c', tabindex: 0})
+				)
+			}),
+			(root) => {
+				configureContainer('columns', {rememberSource: true});
+
+				const a = root.querySelector('#a');
+				const b = root.querySelector('#b');
+				const c = root.querySelector('#c');
+				const rect = (top, left, width, height) => ({
+					top,
+					left,
+					width,
+					height,
+					right: left + width,
+					bottom: top + height
+				});
+
+				// A is the top of the left column, B the bottom, and C a tall button on the right.
+				a.getBoundingClientRect = () => rect(0, 0, 10, 10);
+				b.getBoundingClientRect = () => rect(20, 0, 10, 10);
+				c.getBoundingClientRect = () => rect(0, 20, 10, 30);
+
+				expect(Spotlight.move('right', '#b')).toBe(true);
+				expect(document.activeElement).toBe(c);
+
+				expect(Spotlight.move('left')).toBe(true);
+				expect(document.activeElement).toBe(b);
+			}
+		));
 	});
 
 	describe('#initialize', () => {

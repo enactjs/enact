@@ -1,6 +1,6 @@
 {
   "name": "@enact/webos",
-  "version": "5.7.0",
+  "version": "5.7.1",
   "description": "webOS support library",
   "repository": {
     "type": "git",
@@ -11,7 +11,6 @@
   "main": "index.js",
   "scripts": {
     "clean": "enact clean",
-    "interlink": "npm link ../core",
     "lint": "enact lint --strict",
     "test": "enact test",
     "test-json": "enact test --json",
@@ -32,7 +31,7 @@
     }
   },
   "dependencies": {
-    "@enact/core": "^5.7.0",
+    "@enact/core": "^5.7.1",
     "prop-types": "^15.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
