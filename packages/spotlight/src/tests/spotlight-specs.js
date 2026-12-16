@@ -974,21 +974,15 @@ describe('Spotlight', () => {
 			}
 		));
 
-		test('should return the spottable descendants of a container', navigationScenario(
-			(root) => {
-				expect(Spotlight.getSpottableDescendants('main-container')).toEqual(
-					Array.from(root.querySelectorAll('.spottable'))
-				);
-			}
-		));
-
 		test('should exclude and restore the descendants of a container when its selector is disabled and enabled', navigationScenario(
-			() => {
+			(root) => {
+				const spottables = Array.from(root.querySelectorAll('.spottable'));
+
 				expect(Spotlight.disableSelector('main-container')).toBe(true);
 				expect(Spotlight.getSpottableDescendants('main-container')).toHaveLength(0);
 
 				expect(Spotlight.enableSelector('main-container')).toBe(true);
-				expect(Spotlight.getSpottableDescendants('main-container')).toHaveLength(5);
+				expect(Spotlight.getSpottableDescendants('main-container')).toEqual(spottables);
 			}
 		));
 
