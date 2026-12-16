@@ -5,6 +5,7 @@ import {
 	getAllContainerIds,
 	removeContainer,
 	rootContainerId,
+	setContainerPreviousTarget,
 	setDefaultContainer
 } from '../container';
 
@@ -167,7 +168,16 @@ const scenarios = {
 			style: position(10, 10)
 		}),
 		positionedSpottable('below', 30, 0)
-	)
+	),
+	// A above B on the left, and a tall C on the right. Geometry from C going left prefers A.
+	rememberSource: container({
+		[containerAttribute]: 'columns',
+		children: join(
+			spottable({id: 'a'}),
+			spottable({id: 'b'}),
+			spottable({id: 'c'})
+		)
+	})
 };
 
 const safeTarget = (n, fn) => n ? fn(n) : 'NOT FOUND';
@@ -917,6 +927,38 @@ describe('target', () => {
 					getTargetByDirectionFromElement('down', above),
 					t => t.id
 				)).toBe('below');
+			}
+		));
+
+		test('should return to the source element when rememberSource is set', testScenario(
+			scenarios.rememberSource,
+			(root) => {
+				configureContainer('columns', {rememberSource: true});
+
+				const a = root.querySelector('#a');
+				const b = root.querySelector('#b');
+				const c = root.querySelector('#c');
+				const rect = (top, left, width, height) => ({
+					top,
+					left,
+					width,
+					height,
+					right: left + width,
+					bottom: top + height
+				});
+
+				// A is the top of the left column, B the bottom, and C a tall button on the right.
+				a.getBoundingClientRect = () => rect(0, 0, 10, 10);
+				b.getBoundingClientRect = () => rect(20, 0, 10, 10);
+				c.getBoundingClientRect = () => rect(0, 20, 10, 30);
+
+				expect(safeTarget(getTargetByDirectionFromElement('right', b), t => t.id)).toBe('c');
+				// Geometry prefers A, which is closer to C's center than B is.
+				expect(safeTarget(getTargetByDirectionFromElement('left', c), t => t.id)).toBe('a');
+
+				setContainerPreviousTarget('columns', 'right', c, b);
+
+				expect(safeTarget(getTargetByDirectionFromElement('left', c), t => t.id)).toBe('b');
 			}
 		));
 	});

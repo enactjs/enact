@@ -6,6 +6,12 @@ The following is a curated list of changes in the Enact project, newest changes 
 
 ### Fixed
 
+- `spotlight` container option `rememberSource` to return focus to the element it came from
+
+## [5.7.1] - 2026-12-16
+
+### Fixed
+
 - `ui/Resizable` to unregister from its resize container on unmount and when the container changes
 
 ## [5.7.0] - 2026-11-19

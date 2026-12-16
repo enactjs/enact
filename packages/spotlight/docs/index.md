@@ -537,6 +537,14 @@ If `null`, the default 5-way behavior will be applied.
 If you want the focus to move to the button on the left of the screen whose id value is `left` when pressing 5-way down, you just set the value to `{down: '#left'}`.
 If you don't want the focus to leave the current container with a specific direction key, set `''` to the desired direction key, such as `{left:''}`.
 
+`rememberSource`
++ Type: [boolean]
++ Default: `false`
+
+When `true`, the container remembers which element focus came from. Pressing 5-way in the reverse
+direction returns to that element rather than the element geometry would choose. If that element is
+no longer in the container, navigation falls back to geometry.
+
 `preserveId`
 + Type: [boolean]
 + Default: `false`
