@@ -18,23 +18,23 @@ Enact is to provide the building blocks for creating robust and maintainable app
 * [i18n](./packages/i18n) Internationalization library based on iLib.
 * [webos](./packages/webos) Utility functions for working with webOS devices.
 
-Enact uses lerna to manage the individual modules within this repo.
+Enact uses npm workspaces to manage the individual modules within this repo.
 
 ## Getting Started
 
 Developers should use the individual npm modules hosted under the `@enact` namespace.
 
-For local framework development, this mono-repo can be setup using the `bootstrap` command:
+For local framework development, install the dependencies of all packages from the root of this mono-repo:
 
 ```
-npm run bootstrap
+npm install
 ```
 
-Alternatively, if you wish to install and setup package dependencies for global usage on a system, the `bootstrap-link` command can be used:
+Alternatively, if you wish to use the local packages in other projects, the `bootstrap-link` command can be used:
 ```
 npm run bootstrap-link
 ```
-That command will `npm link` the packages into global NPM userspace, for use in other projects via `npm link <package>` or `enact link`.
+That command will `npm link` the packages into global NPM userspace, for use in other projects via `enact link`.
 
 ## Documentation
 
