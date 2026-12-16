@@ -24,7 +24,7 @@ const navigationNodes = (index) => spottable({id: `navigation-${index}`, tabInde
 const KEY_CODES = {
 	UP: 38,
 	DOWN: 40
-}
+};
 
 const scenarios = {
 	complexTree: join(
@@ -338,7 +338,7 @@ describe('Spotlight', () => {
 
 				for (let i = 0; i < 10; i++) {
 					jest.advanceTimersByTime(250);
-					const keyDown = dispatch('keydown')
+					const keyDown = dispatch('keydown');
 					expect(keyDown.defaultPrevented).toBe(true);
 				}
 
