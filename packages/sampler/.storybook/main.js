@@ -1,6 +1,7 @@
 import webpack from '@enact/storybook-utils/configs/webpack.js';
 import {readFileSync} from 'fs';
 import {createRequire} from 'module';
+import os from 'node:os';
 import {dirname} from 'path';
 import {loadCsf} from 'storybook/internal/csf-tools';
 import {fileURLToPath} from 'url';
@@ -12,7 +13,7 @@ const moduleRequire = createRequire(import.meta.url);
 export default {
 	core: {
 		disableTelemetry: true,
-		allowedHosts: true
+		allowedHosts: [os.hostname().toLowerCase()]
 	},
 	features: {
 		backgrounds: false,
