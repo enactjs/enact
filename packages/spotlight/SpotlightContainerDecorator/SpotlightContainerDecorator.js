@@ -118,6 +118,18 @@ const defaultConfig = {
 	preserveId: false,
 
 	/**
+	 * When `true`, the container remembers the element focus came from. Navigating back in the
+	 * reverse direction returns to that element instead of the nearest element by geometry. The
+	 * remembered element is used only while it remains inside the container.
+	 *
+	 * @type {Boolean}
+	 * @default false
+	 * @memberof spotlight/SpotlightContainerDecorator.SpotlightContainerDecorator.defaultConfig
+	 * @public
+	 */
+	rememberSource: false,
+
+	/**
 	 * Restricts or prioritizes navigation when focus attempts to leave the container. It
 	 * can be either 'none', 'self-first', or 'self-only'. Specifying 'self-first' indicates that
 	 * elements within the container will have a higher likelihood to be chosen as the next
@@ -191,7 +203,7 @@ const SpotlightContainerDecorator = hoc(defaultConfig, (config, Wrapped) => {
 			disabled: spotlightDisabled,
 			restrict: spotlightRestrict,
 
-			containerConfig, // continue5WayHold, defaultElement, and enterTo can be in the containerConfig object.
+			containerConfig, // continue5WayHold, defaultElement, enterTo, rememberSource
 			navigableFilter,
 			preserveId
 		});
