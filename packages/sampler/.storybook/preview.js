@@ -1,5 +1,5 @@
 import {configureActions} from '@enact/storybook-utils/addons/actions';
-import {getBooleanType, getObjectType} from '@enact/storybook-utils/addons/controls';
+import {getBooleanType, getGlobals, getObjectType} from '@enact/storybook-utils/addons/controls';
 
 import Environment from '../src/Environment';
 
@@ -45,11 +45,6 @@ const backgrounds = {
 configureActions();
 
 export const parameters = {
-	options: {
-		storySort: {
-			method: 'alphabetical'
-		}
-	},
 	viewport: {
 		options: {
 			...tvViewports
@@ -57,12 +52,14 @@ export const parameters = {
 	}
 };
 
-export const globalTypes = {
+const {globalTypes, initialGlobals} = getGlobals({
 	'locale': getObjectType('locale', 'en-US', locales),
 	'background': getObjectType('background', 'default', backgrounds),
 	'debug aria': getBooleanType('debug aria'),
 	'debug layout': getBooleanType('debug layout'),
 	'debug spotlight': getBooleanType('debug spotlight')
-};
+});
+
+export {globalTypes, initialGlobals};
 
 export const decorators = [Environment];
