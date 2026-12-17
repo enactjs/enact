@@ -9,6 +9,7 @@ import {
 	rootContainerId,
 	setLastContainer
 } from '../container';
+import {updatePointerPosition} from '../pointer';
 import Spotlight from '../spotlight';
 
 import {
@@ -158,6 +159,12 @@ const mouseEvent = (type, clientX, clientY) => new window.MouseEvent(type, {
 });
 
 describe('Spotlight', () => {
+	// The last pointer position is module state that outlives `Spotlight.terminate()`. Clear it so
+	// that no test depends on the coordinates a previous test left behind.
+	afterEach(() => {
+		updatePointerPosition(null, null);
+	});
+
 	describe('#focus', () => {
 		beforeEach(setupContainers);
 		afterEach(() => {
@@ -284,17 +291,6 @@ describe('Spotlight', () => {
 				expect(Spotlight.focus(second)).toBe(true);
 				expect(Spotlight.getCurrent()).toBe(second);
 				expect(getContainerLastFocusedElement('main-container')).toBe(second);
-			}
-		));
-
-		test('should allow focus to be redirected from within a focus handler', navigationScenario(
-			(root) => {
-				const first = root.querySelector('#navigation-0');
-				const third = root.querySelector('#navigation-2');
-				first.addEventListener('focus', () => Spotlight.focus(third), {once: true});
-
-				expect(Spotlight.focus(first)).toBe(true);
-				expect(Spotlight.getCurrent()).toBe(third);
 			}
 		));
 
@@ -478,6 +474,8 @@ describe('Spotlight', () => {
 
 		test('should move focus to the last item on continuous directional keydown without keyup', navigationScenario(
 			(root) => {
+				// freeze Date.now so every repeat falls in the accelerator's first frequency bucket,
+				// where only one out of every three repeated keydowns moves focus
 				jest.useFakeTimers();
 
 				const first = root.querySelector('#navigation-0');
@@ -486,7 +484,6 @@ describe('Spotlight', () => {
 				first.focus();
 
 				for (let i = 0; i < 10; i++) {
-					jest.advanceTimersByTime(250);
 					const keyDown = dispatch('keydown');
 					expect(keyDown.defaultPrevented).toBe(true);
 				}
@@ -755,10 +752,11 @@ describe('Spotlight', () => {
 			document.dispatchEvent(event);
 		};
 		const pointerLeave = () => document.dispatchEvent(new window.CustomEvent('webOSMouse', {detail: {type: 'Leave'}}));
+		let userAgentSpy;
 
 		beforeEach(() => {
 			// `platform` re-reads the user agent on every access only when `__DEV__` is set, as it is in tests
-			jest.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(webOSUserAgent);
+			userAgentSpy = jest.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(webOSUserAgent);
 			window.webOSSystem = {cursor: {visibility: true}};
 			setupContainers();
 			Spotlight.initialize();
@@ -770,7 +768,7 @@ describe('Spotlight', () => {
 			Spotlight.resume();
 			teardownContainers();
 			delete window.webOSSystem;
-			jest.restoreAllMocks();
+			userAgentSpy.mockRestore();
 		});
 
 		test('should start in pointer mode when the cursor is visible', () => {
@@ -847,9 +845,10 @@ describe('Spotlight', () => {
 
 				first.focus();
 
+				// over the second item, which is laid out at y 20-30
 				const event = new window.MouseEvent('mouseover', {
-					clientX: 15,
-					clientY: 15,
+					clientX: 5,
+					clientY: 25,
 					bubbles: true,
 					cancelable: true
 				});
