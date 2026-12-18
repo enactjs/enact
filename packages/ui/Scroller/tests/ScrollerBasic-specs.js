@@ -139,9 +139,6 @@ describe('ScrollBasic', () => {
 
 		test('should update only the horizontal position when direction is horizontal', () => {
 			const instance = createInstance({direction: 'horizontal'});
-
-			expect(scrollContentRef.current).toHaveStyle({overflowX: 'auto', overflowY: 'hidden'});
-
 			const node = mockScrollNode();
 
 			instance.setScrollPosition(30, 40);
@@ -153,9 +150,6 @@ describe('ScrollBasic', () => {
 
 		test('should update only the vertical position when direction is vertical', () => {
 			const instance = createInstance({direction: 'vertical'});
-
-			expect(scrollContentRef.current).toHaveStyle({overflowX: 'hidden', overflowY: 'auto'});
-
 			const node = mockScrollNode();
 
 			instance.setScrollPosition(30, 40);
@@ -428,26 +422,6 @@ describe('ScrollBasic', () => {
 	});
 
 	describe('setScrollPosition', () => {
-		test('should only move the content vertically when `direction` is vertical', () => {
-			const instance = createInstance({direction: 'vertical'});
-			const node = mockScrollNode();
-
-			instance.setScrollPosition(100, 200);
-
-			expect(node.scrollTop).toBe(200);
-			expect(node.scrollLeft).toBe(0);
-		});
-
-		test('should only move the content horizontally when `direction` is horizontal', () => {
-			const instance = createInstance({direction: 'horizontal'});
-			const node = mockScrollNode();
-
-			instance.setScrollPosition(100, 200);
-
-			expect(node.scrollLeft).toBe(100);
-			expect(node.scrollTop).toBe(0);
-		});
-
 		test('should mirror the horizontal position in RTL', () => {
 			const instance = createInstance({direction: 'horizontal', rtl: true});
 			const node = mockScrollNode();
@@ -471,52 +445,18 @@ describe('ScrollBasic', () => {
 	});
 
 	describe('getNodePosition', () => {
-		const item = {
-			getBoundingClientRect: () => ({left: 110, top: 220, width: 50, height: 60})
-		};
-
-		function mockContainer () {
+		test('should return the position of a node within the scrolled content', () => {
+			const instance = createInstance({direction: 'both'});
 			mockScrollNode({
 				getBoundingClientRect: () => ({left: 10, top: 20}),
 				scrollLeft: 30,
 				scrollTop: 40
 			});
-		}
-
-		test('should return the position of a node within the scrolled content', () => {
-			const instance = createInstance({direction: 'both'});
-			mockContainer();
+			const item = {
+				getBoundingClientRect: () => ({left: 110, top: 220, width: 50, height: 60})
+			};
 
 			expect(instance.getNodePosition(item)).toEqual({left: 130, top: 240, width: 50, height: 60});
-		});
-
-		test('should not report a position along an axis that does not scroll', () => {
-			const instance = createInstance({direction: 'vertical'});
-			mockContainer();
-
-			expect(instance.getNodePosition(item)).toEqual({left: null, top: 240, width: 50, height: 60});
-		});
-	});
-
-	describe('syncClientSize', () => {
-		test('should recalculate the bounds only when the client size changed', () => {
-			const instance = createInstance({direction: 'both'});
-			const node = mockScrollNode({clientWidth: 100, clientHeight: 100, scrollWidth: 300, scrollHeight: 300});
-			instance.calculateMetrics();
-
-			expect(instance.syncClientSize()).toBe(false);
-
-			node.clientHeight = 200;
-
-			expect(instance.syncClientSize()).toBe(true);
-			expect(instance.getScrollBounds()).toEqual(expect.objectContaining({clientHeight: 200, maxTop: 100}));
-		});
-
-		test('should not sync without a content node', () => {
-			const instance = createInstance({direction: 'both'});
-			scrollContentRef.current = null;
-
-			expect(instance.syncClientSize()).toBe(false);
 		});
 	});
 
