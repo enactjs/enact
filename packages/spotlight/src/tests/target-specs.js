@@ -5,6 +5,7 @@ import {
 	getAllContainerIds,
 	removeContainer,
 	rootContainerId,
+	setContainerPreviousTarget,
 	setDefaultContainer
 } from '../container';
 
@@ -167,7 +168,16 @@ const scenarios = {
 			style: position(10, 10)
 		}),
 		positionedSpottable('below', 30, 0)
-	)
+	),
+	// A above B on the left, and a tall C on the right. Geometry from C going left prefers A.
+	rememberSource: container({
+		[containerAttribute]: 'columns',
+		children: join(
+			spottable({id: 'a'}),
+			spottable({id: 'b'}),
+			spottable({id: 'c'})
+		)
+	})
 };
 
 const safeTarget = (n, fn) => n ? fn(n) : 'NOT FOUND';
@@ -919,6 +929,38 @@ describe('target', () => {
 				)).toBe('below');
 			}
 		));
+
+		test('should return to the source element when rememberSource is set', testScenario(
+			scenarios.rememberSource,
+			(root) => {
+				configureContainer('columns', {rememberSource: true});
+
+				const a = root.querySelector('#a');
+				const b = root.querySelector('#b');
+				const c = root.querySelector('#c');
+				const rect = (top, left, width, height) => ({
+					top,
+					left,
+					width,
+					height,
+					right: left + width,
+					bottom: top + height
+				});
+
+				// A is the top of the left column, B the bottom, and C a tall button on the right.
+				a.getBoundingClientRect = () => rect(0, 0, 10, 10);
+				b.getBoundingClientRect = () => rect(20, 0, 10, 10);
+				c.getBoundingClientRect = () => rect(0, 20, 10, 30);
+
+				expect(safeTarget(getTargetByDirectionFromElement('right', b), t => t.id)).toBe('c');
+				// Geometry prefers A, which is closer to C's center than B is.
+				expect(safeTarget(getTargetByDirectionFromElement('left', c), t => t.id)).toBe('a');
+
+				setContainerPreviousTarget('columns', 'right', c, b);
+
+				expect(safeTarget(getTargetByDirectionFromElement('left', c), t => t.id)).toBe('b');
+			}
+		));
 	});
 
 	describe('#getTargetByDirectionFromPosition', () => {
@@ -1427,6 +1469,90 @@ describe('target', () => {
 				layOut(root);
 
 				expect(getTargetByDirectionFromElement('down', root.querySelector('#bottom-center'))).toBeNull();
+			}
+		));
+
+		test('should leave a container to its `leaveFor` element when given a node instead of a selector', testScenario(
+			scenarios.grid,
+			(root) => {
+				configureContainer('grid', {leaveFor: {down: root.querySelector('#before-grid')}});
+				layOut(root);
+
+				expect(safeTarget(getTargetByDirectionFromElement('down', root.querySelector('#bottom-center')), t => t.id)).toBe('before-grid');
+			}
+		));
+	});
+
+	describe('layout-dependent containers', () => {
+		const setRects = (root, rects) => {
+			Object.keys(rects).forEach((selector) => {
+				const {top, left, width = 10, height = 10} = rects[selector];
+				root.querySelector(selector).getBoundingClientRect = () => ({top, left, width, height, right: left + width, bottom: top + height});
+			});
+		};
+
+		test('should ignore items scrolled out of an overflow container when navigating from an element with `data-spotlight-overflow="ignore"`', testScenario(
+			join(
+				container({
+					[containerAttribute]: 'scroller',
+					children: join(
+						spottable({id: 'visible-item'}),
+						spottable({id: 'paging-control'}),
+						// scrolled out of the visible area of the scroller
+						spottable({id: 'hidden-item'})
+					)
+				}),
+				spottable({id: 'after-scroller'})
+			),
+			(root) => {
+				configureContainer('scroller', {overflow: true});
+				setRects(root, {
+					[`[${containerAttribute}="scroller"]`]: {top: 0, left: 0, width: 100, height: 100},
+					'#visible-item': {top: 10, left: 0},
+					'#paging-control': {top: 50, left: 0},
+					'#hidden-item': {top: 120, left: 0},
+					'#after-scroller': {top: 150, left: 0}
+				});
+				const pagingControl = root.querySelector('#paging-control');
+
+				// without the attribute, the nearest item of the same container is used
+				expect(safeTarget(getTargetByDirectionFromElement('down', pagingControl), t => t.id)).toBe('hidden-item');
+
+				pagingControl.dataset.spotlightOverflow = 'ignore';
+				expect(safeTarget(getTargetByDirectionFromElement('down', pagingControl), t => t.id)).toBe('after-scroller');
+			}
+		));
+
+		test('should use the bounds of a `partition` container when leaving it', testScenario(
+			join(
+				container({
+					[containerAttribute]: 'tabs',
+					children: join(
+						spottable({id: 'tab-0'}),
+						spottable({id: 'tab-1'})
+					)
+				}),
+				spottable({id: 'content-near'}),
+				spottable({id: 'content-far'})
+			),
+			(root) => {
+				// a vertical tab group with content beside its first tab and far away beside its last tab
+				configureContainer('tabs');
+				setRects(root, {
+					[`[${containerAttribute}="tabs"]`]: {top: 0, left: 0, width: 20, height: 100},
+					'#tab-0': {top: 0, left: 0, width: 20},
+					'#tab-1': {top: 80, left: 0, width: 20},
+					'#content-near': {top: 0, left: 30, width: 50},
+					'#content-far': {top: 80, left: 300, width: 50}
+				});
+				const lastTab = root.querySelector('#tab-1');
+
+				// without partition, the content aligned with the focused tab is preferred
+				expect(safeTarget(getTargetByDirectionFromElement('right', lastTab), t => t.id)).toBe('content-far');
+
+				// with partition, any content aligned with the tab group is considered aligned
+				configureContainer('tabs', {partition: true});
+				expect(safeTarget(getTargetByDirectionFromElement('right', lastTab), t => t.id)).toBe('content-near');
 			}
 		));
 	});

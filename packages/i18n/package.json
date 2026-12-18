@@ -1,7 +1,7 @@
 {
   "name": "@enact/i18n",
   "main": "./src/index.js",
-  "version": "5.7.0",
+  "version": "5.7.1",
   "description": "Internationalization support for Enact using iLib",
   "repository": {
     "type": "git",
@@ -11,7 +11,6 @@
   "homepage": "https://enactjs.com",
   "scripts": {
     "clean": "enact clean",
-    "interlink": "npm link ../core",
     "lint": "enact lint --strict",
     "test": "enact test",
     "test-json": "enact test --json",
@@ -45,7 +44,7 @@
     ]
   },
   "dependencies": {
-    "@enact/core": "^5.7.0",
+    "@enact/core": "^5.7.1",
     "prop-types": "^15.8.1",
     "ramda": "^0.32.0",
     "react": "^19.3.1",
