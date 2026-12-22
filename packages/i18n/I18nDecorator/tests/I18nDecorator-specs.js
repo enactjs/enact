@@ -217,8 +217,8 @@ describe('I18nDecorator', () => {
 	});
 
 	test('should render components using `I18nContextDecorator` outside of `I18nDecorator`', () => {
-		const Component = ({children, rtl}) => (
-			<div data-testid="i18n">{rtl ? 'rtl' : children}</div>
+		const Component = (props) => (
+			<div data-testid="i18n">{'rtl' in props ? 'has rtl prop' : props.children}</div>
 		);
 
 		const Wrapped = I18nContextDecorator({rtlProp: 'rtl'}, Component);

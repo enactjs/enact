@@ -63,10 +63,12 @@ describe('util', () => {
 
 		test('should use the rules of the current locale', () => {
 			updateLocale('tr-TR');
-			const actual = toUpperCase('izmir');
-			updateLocale();
 
-			expect(actual).toBe('İZMİR');
+			try {
+				expect(toUpperCase('izmir')).toBe('İZMİR');
+			} finally {
+				updateLocale();
+			}
 		});
 	});
 
