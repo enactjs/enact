@@ -220,8 +220,9 @@ const Spotlight = (function () {
 		let silentFocus = function () {
 			elem.focus(focusOptions);
 			// A focus handler may call Spotlight.focus() on another element. That nested
-			// call already recorded the new element, so do not overwrite it with `elem`.
-			if (!_focusRedirected) {
+			// call already recorded the new element, so do not overwrite it with `elem` unless
+			// `elem` is the one that actually has focus.
+			if (!_focusRedirected || getCurrent() === elem) {
 				focusChanged(elem, containerIds);
 			}
 		};
@@ -255,7 +256,7 @@ const Spotlight = (function () {
 
 		_duringFocusChange = false;
 
-		if (!_focusRedirected) {
+		if (!_focusRedirected || getCurrent() === elem) {
 			focusChanged(elem, containerIds);
 		}
 		return true;
