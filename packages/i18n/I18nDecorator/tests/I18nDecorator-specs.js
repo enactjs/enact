@@ -166,4 +166,64 @@ describe('I18nDecorator', () => {
 
 		expect(i18nDiv).toHaveClass('enact-locale-non-latin');
 	});
+
+	test('should add script classes for locales with an explicit script', () => {
+		const Component = (props) => (
+			<div className={props.className} data-testid="i18nDiv" />
+		);
+
+		const Wrapped = I18nDecorator({sync: true}, Component);
+		render(<Wrapped locale="zh-Hant-HK" />);
+
+		const i18nDiv = screen.getByTestId('i18nDiv');
+
+		expect(i18nDiv).toHaveClass('enact-locale-zh');
+		expect(i18nDiv).toHaveClass('enact-locale-zh-Hant');
+		expect(i18nDiv).toHaveClass('enact-locale-zh-Hant-HK');
+		expect(i18nDiv).toHaveClass('enact-locale-Hant');
+		expect(i18nDiv).toHaveClass('enact-locale-HK');
+	});
+
+	test('should preserve the className of the app', () => {
+		const Component = (props) => (
+			<div className={props.className} data-testid="i18nDiv" />
+		);
+
+		const Wrapped = I18nDecorator({sync: true}, Component);
+		render(<Wrapped className="app" locale="en-US" />);
+
+		const i18nDiv = screen.getByTestId('i18nDiv');
+
+		expect(i18nDiv).toHaveClass('app');
+		expect(i18nDiv).toHaveClass('enact-locale-en-US');
+	});
+
+	test('should provide the locale and the loaded state via `I18nContextDecorator`', async () => {
+		const Component = ({lang, ready}) => (
+			<div data-testid="i18n">{ready ? lang : 'loading'}</div>
+		);
+
+		const Wrapped = I18nDecorator(
+			{sync: false},
+			I18nContextDecorator(
+				{loadedProp: 'ready', localeProp: 'lang'},
+				Component
+			)
+		);
+		render(<Wrapped locale="ar-SA" />);
+
+		expect(screen.getByTestId('i18n')).toHaveTextContent('loading');
+		expect(await screen.findByText('ar-SA')).toBeInTheDocument();
+	});
+
+	test('should render components using `I18nContextDecorator` outside of `I18nDecorator`', () => {
+		const Component = ({children, rtl}) => (
+			<div data-testid="i18n">{rtl ? 'rtl' : children}</div>
+		);
+
+		const Wrapped = I18nContextDecorator({rtlProp: 'rtl'}, Component);
+		render(<Wrapped>content</Wrapped>);
+
+		expect(screen.getByTestId('i18n')).toHaveTextContent('content');
+	});
 });

@@ -1,3 +1,4 @@
+import {updateLocale} from '../../locale';
 import {isRtlText, toCapitalized, toLowerCase, toUpperCase, toWordCase} from '../util';
 
 describe('util', () => {
@@ -40,6 +41,11 @@ describe('util', () => {
 
 			expect(actual).toEqual(expected);
 		});
+
+		test('should return `null` and `undefined` without converting them', () => {
+			expect(toLowerCase(null)).toBeNull();
+			expect(toLowerCase()).toBeUndefined();
+		});
 	});
 
 	describe('toUpperCase', () => {
@@ -48,6 +54,19 @@ describe('util', () => {
 			const actual = toUpperCase('hello');
 
 			expect(actual).toEqual(expected);
+		});
+
+		test('should return `null` and `undefined` without converting them', () => {
+			expect(toUpperCase(null)).toBeNull();
+			expect(toUpperCase()).toBeUndefined();
+		});
+
+		test('should use the rules of the current locale', () => {
+			updateLocale('tr-TR');
+			const actual = toUpperCase('izmir');
+			updateLocale();
+
+			expect(actual).toBe('İZMİR');
 		});
 	});
 
