@@ -138,6 +138,7 @@ const Spotlight = (function () {
 	*/
 	let _initialized = false;
 	let _duringFocusChange = false;
+	let _focusRedirected = false;
 	let _focusRingElement = null;
 
 	/*
@@ -218,15 +219,21 @@ const Spotlight = (function () {
 
 		let silentFocus = function () {
 			elem.focus(focusOptions);
-			focusChanged(elem, containerIds);
+			// A focus handler may call Spotlight.focus() on another element. That nested
+			// call already recorded the new element, so do not overwrite it with `elem`.
+			if (!_focusRedirected) {
+				focusChanged(elem, containerIds);
+			}
 		};
 
 		if (_duringFocusChange) {
 			silentFocus();
+			_focusRedirected = true;
 			return true;
 		}
 
 		_duringFocusChange = true;
+		_focusRedirected = false;
 
 		if (isPaused()) {
 			silentFocus();
@@ -248,7 +255,9 @@ const Spotlight = (function () {
 
 		_duringFocusChange = false;
 
-		focusChanged(elem, containerIds);
+		if (!_focusRedirected) {
+			focusChanged(elem, containerIds);
+		}
 		return true;
 	}
 
@@ -628,6 +637,7 @@ const Spotlight = (function () {
 			setDefaultContainer();
 			setLastContainer();
 			_duringFocusChange = false;
+			_focusRedirected = false;
 		},
 
 		// set(<config>);
