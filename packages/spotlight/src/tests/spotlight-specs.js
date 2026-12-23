@@ -294,6 +294,118 @@ describe('Spotlight', () => {
 			}
 		));
 
+		test('should record the redirected element as last focused when a focus handler moves focus', navigationScenario(
+			(root) => {
+				const first = root.querySelector('#navigation-0');
+				const third = root.querySelector('#navigation-2');
+				first.addEventListener('focus', () => Spotlight.focus(third), {once: true});
+
+				expect(Spotlight.focus(first)).toBe(true);
+				expect(Spotlight.getCurrent()).toBe(third);
+				expect(getContainerLastFocusedElement('main-container')).toBe(third);
+			}
+		));
+
+		test('should record the redirected element as last focused when a focus handler moves focus while paused', navigationScenario(
+			(root) => {
+				const first = root.querySelector('#navigation-0');
+				const third = root.querySelector('#navigation-2');
+				first.addEventListener('focus', () => Spotlight.focus(third), {once: true});
+				Spotlight.pause();
+
+				expect(Spotlight.focus(first)).toBe(true);
+				expect(Spotlight.getCurrent()).toBe(third);
+				expect(getContainerLastFocusedElement('main-container')).toBe(third);
+			}
+		));
+
+		test('should record the final element as last focused when focus handlers move focus more than once', navigationScenario(
+			(root) => {
+				const first = root.querySelector('#navigation-0');
+				const third = root.querySelector('#navigation-2');
+				const fourth = root.querySelector('#navigation-3');
+				first.addEventListener('focus', () => Spotlight.focus(third), {once: true});
+				first.addEventListener('focus', () => Spotlight.focus(fourth), {once: true});
+
+				expect(Spotlight.focus(first)).toBe(true);
+				expect(Spotlight.getCurrent()).toBe(fourth);
+				expect(getContainerLastFocusedElement('main-container')).toBe(fourth);
+			}
+		));
+
+		test('should record the final element as last focused when focus handlers move focus more than once while paused', navigationScenario(
+			(root) => {
+				const first = root.querySelector('#navigation-0');
+				const third = root.querySelector('#navigation-2');
+				const fourth = root.querySelector('#navigation-3');
+				first.addEventListener('focus', () => Spotlight.focus(third), {once: true});
+				first.addEventListener('focus', () => Spotlight.focus(fourth), {once: true});
+				Spotlight.pause();
+
+				expect(Spotlight.focus(first)).toBe(true);
+				expect(Spotlight.getCurrent()).toBe(fourth);
+				expect(getContainerLastFocusedElement('main-container')).toBe(fourth);
+			}
+		));
+
+		test('should record the original element as last focused when the redirect target does not take focus', navigationScenario(
+			(root) => {
+				const first = root.querySelector('#navigation-0');
+				const third = root.querySelector('#navigation-2');
+				third.removeAttribute('tabindex');
+				first.addEventListener('focus', () => Spotlight.focus(third), {once: true});
+
+				expect(Spotlight.focus(first)).toBe(true);
+				expect(Spotlight.getCurrent()).toBe(first);
+				expect(getContainerLastFocusedElement('main-container')).toBe(first);
+			}
+		));
+
+		test('should record the original element as last focused when the redirect target does not take focus while paused', navigationScenario(
+			(root) => {
+				const first = root.querySelector('#navigation-0');
+				const third = root.querySelector('#navigation-2');
+				third.removeAttribute('tabindex');
+				first.addEventListener('focus', () => Spotlight.focus(third), {once: true});
+				Spotlight.pause();
+
+				expect(Spotlight.focus(first)).toBe(true);
+				expect(Spotlight.getCurrent()).toBe(first);
+				expect(getContainerLastFocusedElement('main-container')).toBe(first);
+			}
+		));
+
+		test('should record the original element as last focused when a focus handler returns focus to it', navigationScenario(
+			(root) => {
+				const first = root.querySelector('#navigation-0');
+				const third = root.querySelector('#navigation-2');
+				first.addEventListener('focus', () => {
+					Spotlight.focus(third);
+					first.focus();
+				}, {once: true});
+
+				expect(Spotlight.focus(first)).toBe(true);
+				expect(Spotlight.getCurrent()).toBe(first);
+				expect(getContainerLastFocusedElement('main-container')).toBe(first);
+			}
+		));
+
+		test('should record the original element as last focused when a focus handler returns focus to it while paused', navigationScenario(
+			(root) => {
+				const first = root.querySelector('#navigation-0');
+				const third = root.querySelector('#navigation-2');
+				first.addEventListener('focus', () => {
+					Spotlight.focus(third);
+					first.focus();
+				}, {once: true});
+				Spotlight.pause();
+
+				expect(Spotlight.focus(first)).toBe(true);
+				expect(Spotlight.getCurrent()).toBe(first);
+				expect(getContainerLastFocusedElement('main-container')).toBe(first);
+			}
+		));
+
 		test('should focus within the outer container when the container has no spottable and `toOuterContainer` is set', testScenario(
 			scenarios.nestedEmptyContainer,
 			(root) => {
