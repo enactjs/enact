@@ -623,7 +623,11 @@ describe('useScroll', () => {
 		function renderScroll (extra = {}) {
 			const mocks = createMockRefs();
 			mocks.scrollContentHandle.current.getScrollBounds = () => bounds;
-			mocks.scrollContentHandle.current.scrollToPosition = jest.fn();
+			// Like a real scroller, the node is where the last scroll put it
+			mocks.scrollContentHandle.current.scrollToPosition = jest.fn((x, y) => {
+				mocks.scrollContentRef.current.scrollLeft = x;
+				mocks.scrollContentRef.current.scrollTop = y;
+			});
 			mocks.scrollContentHandle.current.setScrollPosition = jest.fn();
 			let handle = null;
 
@@ -940,6 +944,49 @@ describe('useScroll', () => {
 				expect(positions).toHaveLength(4);
 				expect(isSorted(positions)).toBe(true);
 				expect(positions.at(-1)).toBe(80);
+			});
+
+			test('should stop when the list moves itself while scrolling', () => {
+				const {frame, mocks, node, positions, start} = renderNativeScroll();
+				let repositioned = false;
+
+				mocks.scrollContentHandle.current.consumeRepositioned = () => {
+					const result = repositioned;
+					repositioned = false;
+					return result;
+				};
+
+				start(900);
+				frame(duration);
+				frame(16);
+				positions.length = 0;
+
+				start(0);
+				frame(100);
+				expect(positions).toHaveLength(1);
+
+				// e.g. a list that moved itself to the start after a resize
+				node.scrollTop = 0;
+				repositioned = true;
+				frame(100);
+				frame(duration);
+
+				expect(positions).toHaveLength(1);
+				expect(node.scrollTop).toBe(0);
+			});
+
+			test('should keep scrolling when something other than the list moves the content', () => {
+				const {frame, node, positions, start} = renderNativeScroll();
+
+				start(600);
+				frame(100);
+
+				// e.g. the browser keeping the visible content in place when content above it grows
+				node.scrollTop += 150;
+				frame(100);
+				frame(duration);
+
+				expect(positions.at(-1)).toBe(600);
 			});
 
 			test('should not scroll after being unmounted', () => {

@@ -7,6 +7,7 @@ The following is a curated list of changes in the Enact ui module, newest change
 ### Fixed
 
 - `ui/useScroll` motion scroll to not move backward when a new target is set while scrolling
+- `ui/useScroll` motion scroll to stop when `ui/VirtualList` is repositioned while scrolling
 
 ## [5.7.1] - 2026-12-16
 

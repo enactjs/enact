@@ -1371,6 +1371,11 @@ const useScrollBase = (props) => {
 						toY: roundedTargetY,
 						duration: motion.duration,
 						ease: motion.ease,
+						isInterrupted: () => !!(
+							scrollContentHandle.current &&
+							scrollContentHandle.current.consumeRepositioned &&
+							scrollContentHandle.current.consumeRepositioned()
+						),
 						scrollTo: (x, y) => {
 							if (scrollContentHandle.current) {
 								scrollContentHandle.current.scrollToPosition(x, y, 'instant');

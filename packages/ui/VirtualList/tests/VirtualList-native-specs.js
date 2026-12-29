@@ -219,6 +219,31 @@ describe('VirtualList with native scrollMode', () => {
 			expect(node.scrollTo).toHaveBeenCalledWith({left: 0, top: 300, behavior: 'instant'});
 		});
 
+		test('should report once that the list moved itself after a resize', () => {
+			instance.setState = jest.fn();
+			instance.setContainerSize = jest.fn();
+			instance.props = {...instance.props, clientSize: {clientWidth: 1280, clientHeight: 400}};
+			node.scrollTo.mockClear();
+
+			expect(instance.syncClientSize()).toBe(true);
+
+			expect(node.scrollTo).toHaveBeenCalledWith({left: 0, top: 0, behavior: 'instant'});
+			expect(instance.consumeRepositioned()).toBe(true);
+			expect(instance.consumeRepositioned()).toBe(false);
+		});
+
+		test('should not report a position it restores without a resize', () => {
+			instance.updateScrollPosition({x: 0, y: 300}, 'instant');
+
+			expect(instance.consumeRepositioned()).toBe(false);
+		});
+
+		test('should not report a scroll requested from outside the list as its own move', () => {
+			instance.scrollToPosition(0, 300, 'instant');
+
+			expect(instance.consumeRepositioned()).toBe(false);
+		});
+
 		test('should call native scrollTo when NOT on Chrome and behavior is smooth', () => {
 			mockPlatform.chrome = false;
 			instance.scrollToPosition(0, 300, 'smooth');

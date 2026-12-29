@@ -537,6 +537,16 @@ class VirtualListBasic extends Component {
 	itemPositions = [];
 	prevItemPositions = [];
 	indexToScrollIntoView = -1;
+	repositioned = false;
+
+	// scrollMode 'native' only
+	// Returns whether the list has moved itself to the start after a resize since the last call.
+	// A scroll animation that runs outside the list uses it to stop instead of undoing the move.
+	consumeRepositioned = () => {
+		const repositioned = this.repositioned;
+		this.repositioned = false;
+		return repositioned;
+	};
 
 	updateScrollPosition = ({x, y}, behavior) => {
 		if (this.props.scrollMode === 'native') {
@@ -1345,6 +1355,7 @@ class VirtualListBasic extends Component {
 
 		if (clientWidth !== scrollBounds.clientWidth || clientHeight !== scrollBounds.clientHeight) {
 			this.calculateMetrics(props);
+			this.repositioned = props.scrollMode === 'native';
 			this.setState(this.getStatesAndUpdateBounds(props));
 			this.setContainerSize();
 			return true;
