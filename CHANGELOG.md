@@ -6,6 +6,7 @@ The following is a curated list of changes in the Enact project, newest changes 
 
 ### Fixed
 
+- `spotlight` to record the redirected element as last focused when a focus handler moves focus during `Spotlight.focus()`
 - `spotlight` container option `rememberSource` to return focus to the element it came from
 
 ## [5.7.1] - 2026-12-16

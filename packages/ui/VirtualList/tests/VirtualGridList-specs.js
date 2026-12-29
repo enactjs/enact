@@ -1,8 +1,9 @@
 import '@testing-library/jest-dom';
 import {act, fireEvent, render, screen} from '@testing-library/react';
 
-import {VirtualGridList} from '../VirtualList';
 import {ImageItem as UiImageItem} from '../../ImageItem';
+import {svgGenerator} from '../../internal/svg';
+import {VirtualGridList} from '../VirtualList';
 
 const activate = (list) => fireEvent.keyUp(list, {keyCode: 13});
 const keyDown = (keyCode) => (list) => fireEvent.keyDown(list, {keyCode});
@@ -49,8 +50,7 @@ describe('VirtualGridList', () => {
 		onScrollStopCount,
 		renderItem,
 		resultScrollTop,
-		startScrollTop,
-		svgGenerator;
+		startScrollTop;
 
 	beforeEach(() => {
 		clientSize = {clientWidth: 1280, clientHeight: 720};
@@ -93,12 +93,6 @@ describe('VirtualGridList', () => {
 				</UiImageItem>
 			);
 		};
-
-		svgGenerator = (width, height, bgColor, textColor, customText) => (
-			`data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${width} ${height}' width='${width}' height='${height}'%3E` +
-			`%3Crect width='${width}' height='${height}' fill='%23${bgColor}'%3E%3C/rect%3E` +
-			`%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-size='36px' fill='%23${textColor}'%3E${customText}%3C/text%3E%3C/svg%3E`
-		);
 
 		const itemNumberDigits = dataSize > 0 ? (dataSize - 1 + '').length : 0;
 		const headingZeros = Array(itemNumberDigits).join('0');
