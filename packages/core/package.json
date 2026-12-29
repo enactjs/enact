@@ -34,7 +34,7 @@
     "classnames": "^2.5.1",
     "invariant": "^2.2.4",
     "prop-types": "^15.8.1",
-    "ramda": "^0.32.0",
+    "ramda": "^0.33.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-is": "^19.3.1",

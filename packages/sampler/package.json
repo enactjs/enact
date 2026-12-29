@@ -19,13 +19,13 @@
     "@enact/ui": "^5.7.1",
     "@enact/webos": "^5.7.1",
     "@github-ui/storybook-addon-performance-panel": "^2.1.0",
-    "@storybook/react-webpack5": "^11.0.6",
+    "@storybook/react-webpack5": "^11.1.2",
     "classnames": "^2.5.1",
     "ilib": "^14.22.0",
     "prop-types": "^15.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-is": "^19.3.1",
-    "storybook": "^11.0.6"
+    "storybook": "^11.1.2"
   }
 }
