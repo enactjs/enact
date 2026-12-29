@@ -8,6 +8,7 @@ type SpotlightContainerConfigKeys =
 	| 'defaultElement'
 	| 'enterTo'
 	| 'leaveFor'
+	| 'rememberSource'
 	| 'restrict';
 
 /**

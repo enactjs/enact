@@ -88,7 +88,7 @@ const ResolutionDecorator = hoc(defaultConfig, (config, Wrapped) => {
 		defineScreenTypes(config.screenTypes);
 	}
 
-	// eslint-disable-next-line no-shadow
+	// eslint-disable-next-line no-shadow, @typescript-eslint/no-shadow
 	function ResolutionDecorator (props: Record<string, any>) {
 		checkPropTypes(ResolutionDecorator, props);
 

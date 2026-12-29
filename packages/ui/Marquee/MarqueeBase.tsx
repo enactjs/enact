@@ -15,6 +15,7 @@ export interface MarqueeBaseProps {
 	alignment?: 'left' | 'right' | 'center';
 	animating?: boolean;
 	children?: ReactNode;
+	className?: string;
 	clientRef?: EnactPropTypeShapes.ref;
 	clipHeight?: number;
 	css?: Record<string, string>;
@@ -258,7 +259,7 @@ const MarqueeBase = kind({
 		onMarqueeComplete: handle(
 			forProp('animating', true),
 			isEventSource,
-			(ev, props) => !(props.orientation === 'vertical' && ev.propertyName && ev.propertyName !== 'transform'),
+			(ev: any, props: Record<string, any>) => !(props.orientation === 'vertical' && ev.propertyName && ev.propertyName !== 'transform'),
 			stop,
 			forwardCustom('onMarqueeComplete')
 		)
@@ -335,12 +336,11 @@ const MarqueeBase = kind({
 		}
 	},
 
-	render: ({applyOffset, children, clientClassName, clientRef, clientStyle, css, duplicate, duplicateRef, measurerRef, onMarqueeComplete, orientation, rootStyle, rtl, spacing, willAnimate, ...rest}) => {
+	render: ({applyOffset, children, clientClassName, clientRef, clientStyle, css, duplicate, duplicateRef, maxLines, measurerRef, onMarqueeComplete, orientation, rootStyle, rtl, spacing, willAnimate, ...rest}) => {
 		delete rest.alignment;
 		delete rest.animating;
 		delete rest.clipHeight;
 		delete rest.distance;
-		delete rest.maxLines;
 		delete rest.overflow;
 		delete rest.speed;
 
@@ -350,7 +350,7 @@ const MarqueeBase = kind({
 					{...rest}
 					className={classNames(rest.className, css?.vertical)}
 					data-vertical-marquee
-					style={rootStyle}
+					style={rootStyle ?? void 0}
 				>
 					<div
 						className={clientClassName}

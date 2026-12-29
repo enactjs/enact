@@ -34,7 +34,7 @@ import {
 	AnimationInfo,
 	CustomScrollEvent, FlickEvent,
 	LegacyWheelEvent,
-	MutableScrollState, OverscrollEdge, OverscrollOrientation, ReachedEdgeInfo, ScrollBounds,
+	MutableScrollState, OverscrollEdge, OverscrollOrientation, ReachedEdgeInfo, ResolvedScrollMotion, ScrollBounds,
 	ScrollToOptions,
 	StartOptions,
 	UseScrollProps
@@ -1251,12 +1251,12 @@ const useScrollBase = (props: UseScrollProps) => {
 	// scrollMode 'translate' ]]
 
 	function start ({targetX = 0, targetY = 0, animate = true, duration: requestedDuration, overscrollEffect = false}: StartOptions = {}) {
-		const motion = animate ? resolveScrollMotion({
+		const motion: ResolvedScrollMotion | null = animate ? resolveScrollMotion({
 			duration: requestedDuration,
 			keyPressed: mutableRef.current.keyPressed,
 			repeat: mutableRef.current.repeat,
 			getScrollMotion
-		}) : null;
+		}) as ResolvedScrollMotion | null : null;
 
 		const begin = (skipSameTarget: boolean) => {
 			// An explicit duration (a flick) or a motion token is used as-is. The default
@@ -1408,7 +1408,7 @@ const useScrollBase = (props: UseScrollProps) => {
 	function scrollAnimation (animationInfo: AnimationInfo) {
 		return (curTime: number) => {
 			const
-				{sourceX = 0, sourceY = 0, targetX, targetY, duration, fixedDuration, timingFunction} = animationInfo,
+				{sourceX = 0, sourceY = 0, targetX, targetY, duration = animationDuration, fixedDuration, timingFunction} = animationInfo,
 				bounds = getScrollBounds(),
 				scrollAnimationDuration = mutableRef.current.keyPressed ? minAnimationDuration : duration,
 				timing = timingFunction || mutableRef.current.animator.timingFunction;

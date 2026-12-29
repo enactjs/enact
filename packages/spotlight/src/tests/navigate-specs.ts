@@ -166,8 +166,8 @@ describe('navigate', () => {
 		// only diagonally below and to the right
 		const rects = [getRect(130, 130, 10, 10, 'diagonal')];
 
-		expect(navigate(targetRect, 'down', rects, {})).toBe('diagonal');
-		expect(navigate(targetRect, 'down', rects, {straightOnly: true})).toBeNull();
+		expect(navigate(targetRect, 'down', rects, emptyConfig)?.id).toBe('diagonal');
+		expect(navigate(targetRect, 'down', rects, {...emptyConfig, straightOnly: true})).toBeNull();
 	});
 
 

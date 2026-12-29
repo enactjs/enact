@@ -20,6 +20,11 @@ export interface ScrollMotion {
 	ease: (progress: number) => number;
 }
 
+export interface ResolvedScrollMotion extends ScrollMotion {
+	delay: number;
+	timingFunction: ScrollTimingFunction;
+}
+
 export interface StartOptions {
 	targetX?: number;
 	targetY?: number;

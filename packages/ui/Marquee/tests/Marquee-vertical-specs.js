@@ -5,7 +5,7 @@ import '@testing-library/jest-dom';
 import {act, fireEvent, render, screen} from '@testing-library/react';
 
 import {scale} from '../../resolution';
-import {Marquee, MarqueeBase, MarqueeDecorator} from '../index.js';
+import {Marquee, MarqueeBase, MarqueeDecorator} from '../index';
 import {mergeCss} from '../utils';
 import {cloneContentInto, measureNode, prefersReducedMotion} from '../verticalMeasure';
 
