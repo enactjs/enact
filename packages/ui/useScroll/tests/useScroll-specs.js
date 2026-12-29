@@ -627,7 +627,7 @@ describe('useScroll', () => {
 			mocks.scrollContentHandle.current.setScrollPosition = jest.fn();
 			let handle = null;
 
-			renderHook(() => useScrollBase({
+			const {unmount} = renderHook(() => useScrollBase({
 				direction: 'vertical',
 				scrollMode: 'native',
 				...mocks,
@@ -643,6 +643,7 @@ describe('useScroll', () => {
 
 			return {
 				mocks,
+				unmount,
 				get handle () {
 					return handle;
 				}
@@ -812,6 +813,149 @@ describe('useScroll', () => {
 			});
 
 			expect(mocks.scrollContentHandle.current.scrollToPosition).toHaveBeenLastCalledWith(0, 180, 'instant');
+		});
+
+		// The motion token of each animation tier in limestone
+		describe.each([['high', 600], ['low', 500]])('interrupted in the %s tier', (tier, duration) => {
+			// Like a browser, the node moves at once but its scroll event is not dispatched until the next frame
+			function renderNativeScroll (extra) {
+				const view = renderScroll({getScrollMotion: () => token({duration}), ...extra});
+				const {rtl, direction = 'vertical'} = extra || {};
+				const node = view.mocks.scrollContentRef.current;
+				const positions = [];
+				let pendingScroll = false;
+
+				// Before Chrome 85, `scrollLeft` of the start edge in RTL is the maximum value
+				if (rtl && mockPlatform.chrome < 85) node.scrollLeft = bounds.maxLeft;
+
+				view.mocks.scrollContentHandle.current.scrollToPosition = (x, y) => {
+					let left = x;
+					if (rtl) left = mockPlatform.chrome < 85 ? bounds.maxLeft - x : -x;
+					node.scrollLeft = left;
+					node.scrollTop = y;
+					positions.push(direction === 'horizontal' ? x : y);
+					pendingScroll = true;
+				};
+
+				const frame = (elapsed) => {
+					now += elapsed;
+					act(() => {
+						if (pendingScroll) {
+							pendingScroll = false;
+							emitScroll(node, node.scrollTop, node.scrollLeft);
+						}
+						const callback = next;
+						next = null;
+						if (callback) callback(now);
+					});
+				};
+				const start = (target) => act(() => {
+					view.handle.start(direction === 'horizontal' ? {targetX: target, targetY: 0} : {targetX: 0, targetY: target});
+				});
+
+				return {...view, frame, node, positions, start};
+			}
+
+			const isSorted = (positions) => positions.every((position, index) => index === 0 || position >= positions[index - 1]);
+
+			test('should not move backward when a new target is set while scrolling forward', () => {
+				const {frame, positions, start} = renderNativeScroll();
+
+				start(300);
+				frame(100);
+				frame(100);
+				start(600);
+				frame(1);
+				frame(duration);
+
+				expect(positions).toHaveLength(4);
+				expect(isSorted(positions)).toBe(true);
+				expect(positions.at(-1)).toBe(600);
+			});
+
+			test('should not move forward when a new target is set while scrolling backward', () => {
+				const {frame, positions, start} = renderNativeScroll();
+
+				start(900);
+				frame(duration);
+				frame(16);
+				positions.length = 0;
+
+				start(600);
+				frame(100);
+				frame(100);
+				start(300);
+				frame(1);
+				frame(duration);
+
+				expect(positions).toHaveLength(4);
+				expect(isSorted([...positions].reverse())).toBe(true);
+				expect(positions.at(-1)).toBe(300);
+			});
+
+			test('should keep moving forward while the target changes repeatedly', () => {
+				const {frame, positions, start} = renderNativeScroll();
+
+				for (let target = 100; target <= 900; target += 100) {
+					// The key arrives right before the next frame
+					start(target);
+					frame(1);
+					for (let i = 0; i < 6; i++) frame(16);
+				}
+				frame(duration);
+
+				expect(isSorted(positions)).toBe(true);
+				expect(positions.at(-1)).toBe(900);
+			});
+
+			test('should turn back from the current position when the direction is reversed', () => {
+				const {frame, positions, start} = renderNativeScroll();
+
+				start(600);
+				frame(100);
+				frame(100);
+				const turned = positions.at(-1);
+				positions.length = 0;
+
+				start(0);
+				frame(1);
+				frame(duration);
+
+				expect(positions[0]).toBeLessThan(turned);
+				expect(positions[0]).toBeGreaterThan(turned * 0.95);
+				expect(positions.at(-1)).toBe(0);
+			});
+
+			test.each([[84], [120]])('should not move backward in RTL on Chrome %i', (chrome) => {
+				mockPlatform = {chrome};
+				const {frame, positions, start} = renderNativeScroll({direction: 'horizontal', rtl: true});
+
+				start(40);
+				frame(100);
+				frame(100);
+				start(80);
+				frame(1);
+				frame(duration);
+
+				expect(positions).toHaveLength(4);
+				expect(isSorted(positions)).toBe(true);
+				expect(positions.at(-1)).toBe(80);
+			});
+
+			test('should not scroll after being unmounted', () => {
+				const {frame, positions, start, unmount} = renderNativeScroll();
+
+				start(300);
+				frame(100);
+				const scheduled = next;
+				positions.length = 0;
+
+				unmount();
+				scheduled(now + duration);
+
+				expect(next).toBeNull();
+				expect(positions).toHaveLength(0);
+			});
 		});
 
 		test('should apply overscroll on both axes when a scroll starts', () => {
