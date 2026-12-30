@@ -113,7 +113,7 @@ describe('scrollMotion', () => {
 				duration: 600,
 				ease: (progress) => progress,
 				scrollTo,
-				isInterrupted: () => {
+				consumeInterruption: () => {
 					const result = moved;
 					moved = false;
 					return result;
@@ -147,7 +147,7 @@ describe('scrollMotion', () => {
 				duration: 600,
 				ease: (progress) => progress,
 				scrollTo,
-				isInterrupted: () => {
+				consumeInterruption: () => {
 					const result = moved;
 					moved = false;
 					return result;

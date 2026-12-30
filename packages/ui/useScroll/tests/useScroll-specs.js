@@ -975,6 +975,62 @@ describe('useScroll', () => {
 				expect(node.scrollTop).toBe(0);
 			});
 
+			test('should scroll to the same target again after the list has moved itself', () => {
+				const {frame, mocks, node, positions, start} = renderNativeScroll();
+				let repositioned = false;
+
+				mocks.scrollContentHandle.current.consumeRepositioned = () => {
+					const result = repositioned;
+					repositioned = false;
+					return result;
+				};
+
+				start(600);
+				frame(100);
+				frame(100);
+
+				node.scrollTop = 0;
+				repositioned = true;
+				frame(100);
+				positions.length = 0;
+
+				start(600);
+				frame(100);
+				frame(duration);
+
+				expect(positions.at(-1)).toBe(600);
+			});
+
+			test('should not add a wheel to the target of a motion the list has ended', () => {
+				const view = renderNativeScroll();
+				const {frame, mocks, node, positions} = view;
+				const wheel = () => act(() => view.handle.scrollToAccumulatedTarget(150, true));
+				let repositioned = false;
+
+				mocks.scrollContentHandle.current.consumeRepositioned = () => {
+					const result = repositioned;
+					repositioned = false;
+					return result;
+				};
+
+				wheel();
+				frame(100);
+				wheel();
+				frame(100);
+				frame(100);
+
+				node.scrollTop = 0;
+				repositioned = true;
+				frame(100);
+				positions.length = 0;
+
+				wheel();
+				frame(100);
+				frame(duration);
+
+				expect(positions.at(-1)).toBe(150);
+			});
+
 			test('should keep scrolling when something other than the list moves the content', () => {
 				const {frame, node, positions, start} = renderNativeScroll();
 

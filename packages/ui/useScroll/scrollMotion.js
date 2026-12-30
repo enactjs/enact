@@ -72,8 +72,8 @@ const cancelScrollMotion = (state) => {
 /**
  * Animates a native scroll in logical coordinates. `scrollTo` must apply RTL itself.
  * `motionAnimating` is cleared before the final position so the resulting `scrollend` is accepted.
- * When `isInterrupted` is given and returns `true`, the content has moved itself since the last
- * call and the motion ends without writing another frame.
+ * When `consumeInterruption` is given and returns `true`, the content has moved itself since the
+ * last call and the motion ends without writing another frame. Calling it also clears that record.
  *
  * @param {Object}   state
  * @param {Object}   animation
@@ -84,11 +84,11 @@ const cancelScrollMotion = (state) => {
  * @param {Number}   animation.duration
  * @param {Function} animation.ease
  * @param {Function} animation.scrollTo
- * @param {Function} [animation.isInterrupted]  Returns whether the content has moved itself
- *                                             since the last call.
+ * @param {Function} [animation.consumeInterruption]  Returns whether the content has moved
+ *                                                   itself since the last call, and clears it.
  * @private
  */
-const startNativeScroll = (state, {fromX, fromY, toX, toY, duration, ease, scrollTo, isInterrupted}) => {
+const startNativeScroll = (state, {fromX, fromY, toX, toY, duration, ease, scrollTo, consumeInterruption}) => {
 	cancelScrollMotion(state);
 
 	if (fromX === toX && fromY === toY) return;
@@ -96,17 +96,21 @@ const startNativeScroll = (state, {fromX, fromY, toX, toY, duration, ease, scrol
 	const startTime = performance.now();
 	let frameId = 0;
 
-	// Only a move made after this motion started ends it
-	if (isInterrupted) isInterrupted();
+	// Called for its side effect: it clears a move recorded before this motion started (while
+	// nothing was scrolling, or during the previous motion), so only a later one ends this motion.
+	if (consumeInterruption) consumeInterruption();
 
 	const step = (now) => {
 		if (state.motionFrame !== frameId) return;
 
 		// The content moved itself (e.g. a list after a resize). Writing the next frame would undo
-		// that, so the motion ends here.
-		if (isInterrupted && isInterrupted()) {
+		// that, so the motion ends here. Its target is dropped as well, so the next scroll is
+		// not taken for a repeat of this one and does not add to its target.
+		if (consumeInterruption && consumeInterruption()) {
 			state.motionFrame = null;
 			state.motionAnimating = false;
+			state.animationInfo = null;
+			state.isScrollAnimationTargetAccumulated = false;
 			return;
 		}
 

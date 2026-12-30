@@ -1371,7 +1371,7 @@ const useScrollBase = (props) => {
 						toY: roundedTargetY,
 						duration: motion.duration,
 						ease: motion.ease,
-						isInterrupted: () => !!(
+						consumeInterruption: () => !!(
 							scrollContentHandle.current &&
 							scrollContentHandle.current.consumeRepositioned &&
 							scrollContentHandle.current.consumeRepositioned()

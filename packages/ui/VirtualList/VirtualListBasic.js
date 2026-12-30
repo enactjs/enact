@@ -455,6 +455,7 @@ class VirtualListBasic extends Component {
 			}
 
 			const {x, y} = this.getXY(this.scrollPosition, 0);
+			const {repositioned} = this;
 
 			this.calculateMetrics(this.props);
 			// Layout props changed: the metrics are re-measured from the DOM and stored (guarded, so it does not loop)
@@ -465,10 +466,15 @@ class VirtualListBasic extends Component {
 			const xMax = scrollWidth - clientWidth;
 			const yMax = scrollHeight - clientHeight;
 
-			this.updateScrollPosition({
+			const restored = {
 				x: xMax > x ? x : xMax,
 				y: yMax > y ? y : yMax
-			}, 'instant');
+			};
+
+			this.updateScrollPosition(restored, 'instant');
+			// The position is restored, so this is not a move to the start. Restoring a position
+			// away from the start also undoes an earlier move to the start.
+			this.repositioned = repositioned && restored.x === 0 && restored.y === 0;
 
 			deferScrollTo = true;
 		} else if (this.hasDataSizeChanged) {
@@ -540,7 +546,8 @@ class VirtualListBasic extends Component {
 	repositioned = false;
 
 	// scrollMode 'native' only
-	// Returns whether the list has moved itself to the start after a resize since the last call.
+	// Returns whether the list has moved itself to the start (after a resize or when its bounds
+	// were invalidated) since the last call.
 	// A scroll animation that runs outside the list uses it to stop instead of undoing the move.
 	consumeRepositioned = () => {
 		const repositioned = this.repositioned;
@@ -729,6 +736,7 @@ class VirtualListBasic extends Component {
 		if (scrollMode === 'translate' && this.contentRef.current) {
 			this.contentRef.current.style.transform = null;
 		} else if (scrollMode === 'native' && node) {
+			this.repositioned = true;
 			this.updateScrollPosition(this.getXY(this.scrollPosition, 0), 'instant');
 		}
 	}
@@ -1355,7 +1363,6 @@ class VirtualListBasic extends Component {
 
 		if (clientWidth !== scrollBounds.clientWidth || clientHeight !== scrollBounds.clientHeight) {
 			this.calculateMetrics(props);
-			this.repositioned = props.scrollMode === 'native';
 			this.setState(this.getStatesAndUpdateBounds(props));
 			this.setContainerSize();
 			return true;
