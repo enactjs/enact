@@ -862,6 +862,27 @@ const useScrollBase = (props) => {
 
 	// scrollMode 'native' [[
 	/**
+	 * Reads the scroll position of a node in logical coordinates.
+	 *
+	 * @param {Node} node - Scrolled node
+	 * @returns {Object} `{scrollLeft, scrollTop}`, with `scrollLeft` adjusted for RTL
+	 * @private
+	 */
+	function getNativeScrollPosition (node) {
+		let {scrollLeft, scrollTop} = node;
+
+		const
+			bounds = getScrollBounds(),
+			canScrollH = canScrollHorizontally(bounds);
+
+		if (mutableRef.current.rtl && canScrollH) {
+			scrollLeft = (platform.chrome < 85) ? bounds.maxLeft - scrollLeft : -scrollLeft;
+		}
+
+		return {scrollLeft, scrollTop};
+	}
+
+	/**
 	 * Updates scroll position from a scroll event.
 	 * Handles RTL adjustment and position updates.
 	 *
@@ -869,15 +890,7 @@ const useScrollBase = (props) => {
 	 * @private
 	 */
 	function updateScrollPosition (ev) {
-		let {scrollLeft, scrollTop} = ev.target;
-
-		const
-			bounds = getScrollBounds(),
-			canScrollH = canScrollHorizontally(bounds);
-
-		if (rtl && canScrollH) {
-			scrollLeft = (platform.chrome < 85) ? bounds.maxLeft - scrollLeft : -scrollLeft;
-		}
+		const {scrollLeft, scrollTop} = getNativeScrollPosition(ev.target);
 
 		if (scrollLeft !== mutableRef.current.scrollLeft) {
 			setScrollLeft(scrollLeft);
@@ -1348,13 +1361,21 @@ const useScrollBase = (props) => {
 
 				if (shouldAnimate && motion && motion.duration > 0) {
 					scrollContentRef.current.lastInputType = mutableRef.current.lastInputType;
+					// The cached position is updated by the scroll event, a frame after the DOM moved.
+					// Starting from it would move the content backward when a motion is replaced.
+					const from = getNativeScrollPosition(scrollContentRef.current);
 					startNativeScroll(mutableRef.current, {
-						fromX: scrollLeft,
-						fromY: scrollTop,
+						fromX: from.scrollLeft,
+						fromY: from.scrollTop,
 						toX: roundedTargetX,
 						toY: roundedTargetY,
 						duration: motion.duration,
 						ease: motion.ease,
+						consumeInterruption: () => !!(
+							scrollContentHandle.current &&
+							scrollContentHandle.current.consumeRepositioned &&
+							scrollContentHandle.current.consumeRepositioned()
+						),
 						scrollTo: (x, y) => {
 							if (scrollContentHandle.current) {
 								scrollContentHandle.current.scrollToPosition(x, y, 'instant');

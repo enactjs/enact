@@ -219,6 +219,98 @@ describe('VirtualList with native scrollMode', () => {
 			expect(node.scrollTo).toHaveBeenCalledWith({left: 0, top: 300, behavior: 'instant'});
 		});
 
+		test('should report once that the list moved itself after a resize', () => {
+			instance.setState = jest.fn();
+			instance.setContainerSize = jest.fn();
+			instance.props = {...instance.props, clientSize: {clientWidth: 1280, clientHeight: 400}};
+			// The list also positions itself when it is created
+			instance.consumeRepositioned();
+			node.scrollTo.mockClear();
+
+			expect(instance.syncClientSize()).toBe(true);
+
+			expect(node.scrollTo).toHaveBeenCalledWith({left: 0, top: 0, behavior: 'instant'});
+			expect(instance.consumeRepositioned()).toBe(true);
+			expect(instance.consumeRepositioned()).toBe(false);
+		});
+
+		test('should report that the list moved itself when its bounds were invalidated', () => {
+			instance.consumeRepositioned();
+			node.scrollTo.mockClear();
+
+			// The client size is unchanged, as when `ui/Resizable` inside the list notifies it
+			instance.calculateMetrics(instance.props);
+
+			expect(node.scrollTo).toHaveBeenCalledWith({left: 0, top: 0, behavior: 'instant'});
+			expect(instance.consumeRepositioned()).toBe(true);
+		});
+
+		describe('after a layout prop changed', () => {
+			function renderList () {
+				const ref = createRef();
+				const contentRef = createRef();
+				const itemRefs = {current: []};
+				const element = (spacing) => (
+					<VirtualListBasic
+						cbScrollTo={() => {}}
+						clientSize={clientSize}
+						dataSize={100}
+						itemRefs={itemRefs}
+						itemRenderer={({index, ...rest}) => <div {...rest} data-index={index} />}
+						itemSize={30}
+						ref={ref}
+						scrollContentRef={contentRef}
+						scrollMode="native"
+						spacing={spacing}
+					/>
+				);
+				const {rerender} = render(element(0));
+				contentRef.current.scrollTo = jest.fn();
+				ref.current.consumeRepositioned();
+
+				return {changeLayout: () => rerender(element(10)), list: ref.current, scrollTo: contentRef.current.scrollTo};
+			}
+
+			test('should not report a position it restores', () => {
+				const {changeLayout, list, scrollTo} = renderList();
+
+				changeLayout();
+
+				// Moved to the start to measure, then back to where it was
+				expect(scrollTo).toHaveBeenCalledTimes(2);
+				expect(list.consumeRepositioned()).toBe(false);
+			});
+
+			test('should keep an earlier move to the start when the list stays there', () => {
+				const {changeLayout, list} = renderList();
+
+				list.calculateMetrics(list.props);
+				changeLayout();
+
+				expect(list.consumeRepositioned()).toBe(true);
+			});
+
+			test('should drop an earlier move to the start when it restores a position away from it', () => {
+				const {changeLayout, list, scrollTo} = renderList();
+
+				list.scrollPosition = 300;
+				list.moreInfo.firstVisibleIndex = 10;
+				list.calculateMetrics(list.props);
+				changeLayout();
+
+				expect(scrollTo).toHaveBeenLastCalledWith({left: 0, top: 300, behavior: 'instant'});
+				expect(list.consumeRepositioned()).toBe(false);
+			});
+		});
+
+		test('should not report a scroll requested from outside the list as its own move', () => {
+			instance.consumeRepositioned();
+
+			instance.scrollToPosition(0, 300, 'instant');
+
+			expect(instance.consumeRepositioned()).toBe(false);
+		});
+
 		test('should call native scrollTo when NOT on Chrome and behavior is smooth', () => {
 			mockPlatform.chrome = false;
 			instance.scrollToPosition(0, 300, 'smooth');
@@ -362,6 +454,68 @@ describe('VirtualList with native scrollMode', () => {
 				expect(node.scrollTop).toBe(40);
 			});
 		});
+	});
+});
+
+describe('VirtualList with a motion scroll in native scrollMode', () => {
+	let frame, now;
+
+	beforeEach(() => {
+		now = 0;
+		frame = null;
+		jest.spyOn(performance, 'now').mockImplementation(() => now);
+		jest.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+			frame = cb;
+			return 1;
+		});
+		jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {
+			frame = null;
+		});
+	});
+
+	afterEach(() => {
+		jest.restoreAllMocks();
+	});
+
+	// The list and the motion are both real here, so this covers the connection between them
+	test('should not write over the position the list moved to when it is resized while scrolling', () => {
+		let scrollTo;
+		const list = (clientHeight) => (
+			<VirtualList
+				cbScrollTo={(fn) => (scrollTo = fn)}
+				clientSize={{clientWidth: 1280, clientHeight}}
+				dataSize={100}
+				getScrollMotion={() => ({delay: 0, duration: 600, ease: (t) => t})}
+				itemRenderer={({index, ...rest}) => <div {...rest}>{index}</div>}
+				itemSize={30}
+				scrollMode="native"
+			/>
+		);
+		const {rerender} = render(list(720));
+		const node = screen.getByRole('list').parentElement;
+		const positions = [];
+		node.scrollTo = ({top}) => {
+			node.scrollTop = top;
+			positions.push(top);
+		};
+		const runFrame = (elapsed) => act(() => {
+			const callback = frame;
+			now += elapsed;
+			frame = null;
+			if (callback) callback(now);
+		});
+
+		act(() => scrollTo({position: {y: 600}, animate: true}));
+		runFrame(100);
+		runFrame(100);
+
+		expect(positions).toEqual([100, 200]);
+
+		rerender(list(400));
+		runFrame(100);
+		runFrame(600);
+
+		expect(positions).toEqual([100, 200, 0]);
 	});
 });
 

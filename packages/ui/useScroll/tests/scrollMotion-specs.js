@@ -100,6 +100,68 @@ describe('scrollMotion', () => {
 			expect(state.motionFrame).toBeNull();
 		});
 
+		test('should stop when the content has moved itself', () => {
+			const state = {};
+			const scrollTo = jest.fn();
+			let moved = false;
+
+			startNativeScroll(state, {
+				fromX: 0,
+				fromY: 100,
+				toX: 0,
+				toY: 0,
+				duration: 600,
+				ease: (progress) => progress,
+				scrollTo,
+				consumeInterruption: () => {
+					const result = moved;
+					moved = false;
+					return result;
+				}
+			});
+
+			frame(1150);
+
+			expect(scrollTo).toHaveBeenLastCalledWith(0, 75);
+
+			// e.g. a list that moved itself to the start after a resize
+			moved = true;
+			frame(1300);
+
+			expect(scrollTo).toHaveBeenCalledTimes(1);
+			expect(state.motionAnimating).toBe(false);
+			expect(state.motionFrame).toBeNull();
+			expect(next).toBeNull();
+		});
+
+		test('should ignore a move made before the motion started', () => {
+			const state = {};
+			const scrollTo = jest.fn();
+			let moved = true;
+
+			startNativeScroll(state, {
+				fromX: 0,
+				fromY: 100,
+				toX: 0,
+				toY: 0,
+				duration: 600,
+				ease: (progress) => progress,
+				scrollTo,
+				consumeInterruption: () => {
+					const result = moved;
+					moved = false;
+					return result;
+				}
+			});
+
+			frame(1150);
+			frame(1600);
+
+			expect(scrollTo).toHaveBeenCalledTimes(2);
+			expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
+			expect(state.motionAnimating).toBe(false);
+		});
+
 		test('should not move when the scroll is already at its target', () => {
 			const state = {motionAnimating: true};
 			const scrollTo = jest.fn();
