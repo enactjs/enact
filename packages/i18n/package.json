@@ -46,7 +46,7 @@
   "dependencies": {
     "@enact/core": "^5.7.1",
     "prop-types": "^15.8.1",
-    "ramda": "^0.32.0",
+    "ramda": "^0.33.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "xhr": "^2.6.0"

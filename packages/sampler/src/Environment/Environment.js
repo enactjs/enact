@@ -54,7 +54,7 @@ const StorybookDecorator = (story, config) => {
 	return (
 		<PanelsBase
 			className={classnames(classes)}
-			title={`${config.kind}`.replace(/\//g, ' ').trim()}
+			title={`${config.title}`.replace(/\//g, ' ').trim()}
 			description={hasText ? config.parameters.info.text : null}
 			locale={globals.locale}
 			style={{

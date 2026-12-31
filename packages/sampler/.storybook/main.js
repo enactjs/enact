@@ -17,6 +17,7 @@ export default {
 	},
 	features: {
 		backgrounds: false,
+		docgenServer: false,
 		interactions: false,
 		postcss: false,
 		viewport: true,
@@ -40,6 +41,7 @@ export default {
 		];
 	},
 	stories: ['./../stories/default/*.js'],
+	storySorts: [{method: 'alphabetical'}],
 	staticDirs: ['../public'],
 	addons: [
 		'@enact/storybook-utils/addons/actions',
